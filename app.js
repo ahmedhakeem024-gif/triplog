@@ -67,12 +67,12 @@ onAuthStateChanged(auth, async user => {
   } catch (e) { showLogin(true); setMsg('lMsg', 'err', tr('verifyFail')); return }
   showLogin(false); start();
 });
-function showLogin(on) { $('t-login').hidden = !on; $('nav').hidden = on; if (on) document.querySelectorAll('main section:not(#t-login)').forEach(s => s.hidden = true); else show(ROLE === 'company' ? 'book' : 'new') }
+function showLogin(on) { $('t-login').hidden = !on; $('nav').hidden = on; if (on) document.querySelectorAll('main section:not(#t-login)').forEach(s => s.hidden = true); else show(ROLE === 'company' ? 'book' : ROLE === 'viewer' ? 'admin' : 'new') }
 
 function start() {
   const canView = ROLE === 'admin' || ROLE === 'viewer';
   $('adminTab').hidden = !canView; $('usersPanel').hidden = ROLE !== 'admin'; $('pricesPanel').hidden = ROLE !== 'admin';
-  const co = ROLE === 'company'; $('newTab').hidden = co; $('mineTab').hidden = co; $('bookTab').hidden = !(canView || co);
+  const co = ROLE === 'company', noTrips = co || ROLE === 'viewer'; $('newTab').hidden = noTrips; $('mineTab').hidden = noTrips; $('bookTab').hidden = !(canView || co);
   $('bkUpPanel').hidden = ROLE !== 'admin'; $('bkAdd').hidden = ROLE !== 'admin';
   $('emp').value = ME.name; $('prog').value = $('prog').value || S.prog || ''; $('pcode').value = $('pcode').value || S.code || '';
   $('who').textContent = whoLine();
@@ -470,7 +470,7 @@ async function getOcr() {
 let araWorker = null;
 async function getAra() {
   if (araWorker) return araWorker; await getOcr();
-  araWorker = await Tesseract.createWorker('ara', 1, { workerPath: 'ocr/worker.min.js', corePath: 'ocr/', langPath: 'ocr', gzip: true, workerBlobURL: false });
+  araWorker = await Tesseract.createWorker(['ara', 'eng'], 1, { workerPath: 'ocr/worker.min.js', corePath: 'ocr/', langPath: 'ocr', gzip: true, workerBlobURL: false });
   await araWorker.setParameters({ tessedit_pageseg_mode: '7' }); return araWorker
 }
 const ocrWords = d => d.words?.length ? d.words : (d.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => (p.lines || []).flatMap(l => l.words || [])));
@@ -478,17 +478,23 @@ const ocrWords = d => d.words?.length ? d.words : (d.blocks || []).flatMap(b => 
 // just that strip in Arabic (destination, start place, end place).
 async function readArabic(cv, data) {
   const W = ocrWords(data), out = {}, w = await getAra(), strip = async (x0, y0, x1, y1) => {
-    const c = document.createElement('canvas'), wd = Math.max(1, x1 - x0), ht = Math.max(1, y1 - y0); c.width = wd; c.height = ht; c.getContext('2d').drawImage(cv, x0, y0, wd, ht, 0, 0, wd, ht);
+    x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); const c = document.createElement('canvas'), wd = Math.max(1, Math.round(x1 - x0)), ht = Math.max(1, Math.round(y1 - y0)); c.width = wd; c.height = ht; c.getContext('2d').drawImage(cv, x0, y0, wd, ht, 0, 0, wd, ht);
     const r = await w.recognize(c); return (r.data.text || '').replace(/\s+/g, ' ').trim()
   };
-  const right = Math.round(cv.width * 0.80), find = re => W.find(x => re.test(x.text || ''));
-  const dir = find(/^Direction$/i);
-  if (dir) { const b = dir.bbox, h = b.y1 - b.y0; out.dest = await strip(b.x1 + h * 4, Math.max(0, b.y0 - h * 0.6), right, b.y1 + h * 1.3) }
+  const right = cv.width * 0.80, left = cv.width * 0.19, find = re => W.find(x => re.test(x.text || '') && x.bbox.x0 < cv.width * 0.3);
+  const dir = find(/^Direction$/i), u = dir ? dir.bbox.y1 - dir.bbox.y0 : cv.height / 120;
+  // value strip of a labelled row: from the end of the English label to where the Arabic label starts
+  const row = async (re, below = 1.3) => {
+    const lab = find(re); if (!lab) return; const b = lab.bbox, same = W.filter(x => Math.abs(x.bbox.y0 - b.y0) < u * 0.8 && x.bbox.x0 < cv.width * 0.33), x1 = Math.max(b.x1, ...same.map(x => x.bbox.x1));
+    return strip(Math.max(left, x1 + u * 0.6), b.y0 - u * 0.6, right, b.y1 + u * below)
+  };
+  out.dest = await row(/^Direction$/i); out.purpose = await row(/^Purpose$/i); out.pass = await row(/^Names$/i, 0.6); out.project = await row(/^Project$/i, 0.6);
   // start / end place: the value sits on the line above each "Time:" label (the "Place:" label itself is often missed)
-  const u = dir ? dir.bbox.y1 - dir.bbox.y0 : Math.round(cv.height / 120), times = W.filter(x => /^Time:?$/i.test(x.text || '')).sort((p, q) => p.bbox.y0 - q.bbox.y0);
-  for (const [i, k] of [[0, 'from'], [1, 'to']]) { const t = times[i]; if (!t) continue; const b = t.bbox; out[k] = await strip(b.x1 + u * 2, Math.max(0, b.y0 - u * 2.5), right - u * 3, b.y0 - u * 0.1) }
-  const clean = s => String(s || '').replace(/^[^\u0600-\u06FF0-9(]+|[^\u0600-\u06FF0-9)]+$/g, '').trim();
-  for (const k of ['dest', 'from', 'to']) if (out[k] !== undefined) out[k] = clean(out[k]);
+  const times = W.filter(x => /^Time:?$/i.test(x.text || '')).sort((p, q) => p.bbox.y0 - q.bbox.y0);
+  for (const [i, k] of [[0, 'from'], [1, 'to']]) { const t = times[i]; if (!t) continue; const b = t.bbox; out[k] = await strip(b.x1 + u * 2, b.y0 - u * 2.5, right - u * 3, b.y0 - u * 0.1) }
+  // drop noise: edges that are not letters/digits, and results with no real word in them
+  const clean = s => { s = String(s || '').replace(/^[^\u0600-\u06FFA-Za-z0-9(]+|[^\u0600-\u06FFA-Za-z0-9)]+$/g, '').trim(); const words = s.split(/\s+/).filter(x => /[\u0600-\u06FF]{3,}|[A-Za-z]{3,}|\d{2,}/.test(x)); return words.length && words.join('').length >= 4 ? s : '' };
+  for (const k of Object.keys(out)) out[k] = clean(out[k]);
   return out
 }
 const normAr = s => String(s ?? '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[^\u0600-\u06FFa-z0-9\s]/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -575,14 +581,14 @@ function drawWeek() {
   $('bkFigs').innerHTML = [[tr('figBk'), L.length], [tr('figBkNew'), L.filter(b => b.status !== 'confirmed').length], ...(staff ? [[tr('figBkMiss'), miss], [tr('figBkEmp'), L.filter(b => !b.email).length]] : [])].map(fig).join('');
   $('bkTable').tHead.rows[0].cells[8].hidden = !staff;
   $('bkTable').tBodies[0].innerHTML = L.map(b => {
-    const t = staff ? bkTrip(b) : null, co = b.status === 'confirmed' ? `<span class="tag ok">${esc(tr('bkOk'))}</span><br><span class="note">${esc([b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – '))}</span>${b.companyNote ? '<br><span class="note">' + esc(b.companyNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('bkNew'))}</span>`;
+    const t = staff ? bkTrip(b) : null, co = b.status === 'confirmed' ? `<span class="tag ok">${esc(tr('bkOk'))}</span><br><span class="note">${esc(tr('driver'))}: ${esc([b.driver, b.dPhone].filter(Boolean).join(' – ') || '—')}<br>${esc(tr('carNo'))}: ${esc(b.carNo || '—')}</span>${b.companyNote ? '<br><span class="note">' + esc(b.companyNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('bkNew'))}</span>`;
     const tl = t ? `<span class="tag ok">${esc(tr('bkLogged'))}</span><br><span class="note">${esc(t.ref)}</span>` : b.date < td ? `<span class="tag bad">${esc(tr('bkMissed'))}</span>` : `<span class="note">${esc(tr('bkNotLogged'))}</span>`;
     return `<tr><td class="n">${esc(dayName(b.date))}<br><span class="note">${esc(b.date)}</span></td><td>${esc(b.bill)}</td><td>${b.emp ? esc(b.emp) : `<span class="tag bad">${esc(tr('bkNeedEmp'))}</span>`}${b.pass ? '<br><span class="note">' + esc(b.pass) + '</span>' : ''}</td><td>${esc(b.from || '')}<br><span class="note" dir="ltr">${esc(b.t1 || '')}</span></td><td>${esc(b.to || '')}<br><span class="note" dir="ltr">${esc(b.t2 || '')}</span></td><td>${esc(b.dest || '')}${b.purpose ? '<br><span class="note">' + esc(b.purpose) + '</span>' : ''}</td><td>${esc(tyName(b.ctype))}</td><td>${co}</td><td${staff ? '' : ' hidden'}>${tl}</td><td>${b.hasForm ? `<button class="lk" data-bkform="${esc(b.id)}">${esc(tr('bkForm'))}</button>` : ''}${ROLE === 'admin' || ROLE === 'company' ? `<button class="lk" data-bkedit="${esc(b.id)}">${esc(tr(ROLE === 'company' && b.status !== 'confirmed' ? 'bkConfirm' : 'edit'))}</button>` : ''}</td></tr>`
   }).join('') || `<tr><td colspan="10">${esc(tr('bkNone'))}</td></tr>`;
   labelCells($('bkTable'))
 }
 // match the employee from the passenger names read on the form
-const toks = s => String(s ?? '').toLowerCase().replace(/[_\-.,]/g, ' ').split(/\s+/).filter(w => w.length > 2);
+const toks = s => normAr(String(s ?? '').toLowerCase().replace(/[_\-.,]/g, ' ')).split(/\s+/).filter(w => w.length > 2);
 function matchEmp(line) { const L = toks(line); let best = null, sc = 0; for (const u of users) { if (u.role === 'company') continue; const n = toks(u.name), s = n.filter(w => L.includes(w)).length; if (s > sc && s >= Math.min(2, n.length)) { best = u; sc = s } } return best }
 function parseExtra(txt) {
   const r = {}; let m = txt.match(/Names\s*of\s*passengers\s+([^\n]+)/i);
@@ -600,11 +606,11 @@ $('bkFiles').addEventListener('change', async e => {
   for (const f of files) {
     setMsg('bkUpMsg', '', tr('bkReading', ++n, files.length));
     try {
-      const F = await prepForm(f), w = await getOcr(), cv = await formCanvas(F), { data } = await w.recognize(cv), txt = data.text || '', p = parseForm(txt), x = parseExtra(txt), u = matchEmp(x.pass || '');
-      let ar = {}; try { ar = await readArabic(cv, data) } catch { } const place = ar.dest ? matchPlace(ar.dest) : null;
+      const F = await prepForm(f), w = await getOcr(), cv = await formCanvas(F), { data } = await w.recognize(cv), txt = data.text || '', p = parseForm(txt), x = parseExtra(txt);
+      let ar = {}; try { ar = await readArabic(cv, data) } catch { } const place = ar.dest ? matchPlace(ar.dest) : null, u = matchEmp((ar.pass || '') + ' ' + (x.pass || ''));
       const bill = digits(p.bill), id = bill ? 'BK' + bill : 'BK' + Date.now().toString(36).toUpperCase();
       const { id: _i, ...old } = wkBk.find(b => b.id === id) || {};
-      const B = { bill: p.bill || '', date: p.date || old.date || '', t1: p.t1 || old.t1 || '', t2: p.t2 || old.t2 || '', ctype: p.car ? (/micro|mini|bus/i.test(p.car) ? 2 : 0) : (old.ctype ?? 0), email: u?.id || old.email || '', emp: u?.name || old.emp || '', pass: x.pass || old.pass || '', phone: x.phone || old.phone || '', dest: old.dest || ar.dest || '', place: old.place || place || null, from: old.from || ar.from || '', to: old.to || ar.to || '', purpose: old.purpose || x.purpose || '', project: old.project || x.project || '', bookDate: old.bookDate || x.bookDate || '', hasForm: true, status: old.status || 'new', created: old.created || Date.now(), by: ME.email };
+      const B = { bill: p.bill || '', date: p.date || old.date || '', t1: p.t1 || old.t1 || '', t2: p.t2 || old.t2 || '', ctype: p.car ? (/micro|mini|bus/i.test(p.car) ? 2 : 0) : (old.ctype ?? 0), email: u?.id || old.email || '', emp: u?.name || old.emp || '', pass: old.pass || ar.pass || x.pass || '', phone: x.phone || old.phone || '', dest: old.dest || ar.dest || '', place: old.place || place || null, from: old.from || ar.from || '', to: old.to || ar.to || '', purpose: old.purpose || ar.purpose || x.purpose || '', project: old.project || ar.project || '', bookDate: old.bookDate || x.bookDate || '', hasForm: true, status: old.status || 'new', created: old.created || Date.now(), by: ME.email };
       await setDoc(doc(db, 'forms', id), { ...F, email: B.email || ME.email, ref: id });
       await setDoc(doc(db, 'bookings', id), { ...old, ...B }); done++;
       if (B.date && (B.date < weekStart($('wkDate').value) || B.date > addDays(weekStart($('wkDate').value), 6))) { $('wkDate').value = weekStart(B.date); subWeek() }

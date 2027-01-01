@@ -19,8 +19,8 @@ h1,h2{line-height:1.15;margin:0}button,input,select,textarea{font:inherit;color:
 header{background:#141210;color:#e7e4df;padding:16px 16px 0}.top{padding-bottom:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.lang{background:none;border:1px solid #6b655d;color:#e7e4df;border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer;font-weight:600;white-space:nowrap}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}header .wrap{padding:0}
 header h1{font-size:clamp(26px,5vw,40px)}header p{margin:4px 0 0;color:#a39a8f;font-size:14px}
-nav{display:flex;gap:2px;margin-top:0;overflow-x:auto}
-nav button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;min-height:44px;color:inherit;cursor:pointer;white-space:nowrap;font-weight:600;opacity:.7}
+nav{display:flex;flex-wrap:wrap;gap:2px 0;margin-top:0}@media(max-width:600px){nav button{padding:8px 9px;font-size:15px}}
+nav button{flex:0 0 auto;background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;min-height:44px;color:inherit;cursor:pointer;white-space:nowrap;font-weight:600;opacity:.7}
 nav button[aria-selected=true]{border-color:var(--acc);opacity:1}
 main{padding:18px 0 60px}section[hidden]{display:none}
 .grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
