@@ -467,6 +467,37 @@ async function getOcr() {
   ocrWorker = await Tesseract.createWorker('eng', 1, { workerPath: 'ocr/worker.min.js', corePath: 'ocr/', langPath: 'ocr', gzip: true, workerBlobURL: false });
   return ocrWorker
 }
+let araWorker = null;
+async function getAra() {
+  if (araWorker) return araWorker; await getOcr();
+  araWorker = await Tesseract.createWorker('ara', 1, { workerPath: 'ocr/worker.min.js', corePath: 'ocr/', langPath: 'ocr', gzip: true, workerBlobURL: false });
+  await araWorker.setParameters({ tessedit_pageseg_mode: '7' }); return araWorker
+}
+const ocrWords = d => d.words?.length ? d.words : (d.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => (p.lines || []).flatMap(l => l.words || [])));
+// The Arabic values sit in the middle of their row: find the English label with the English pass, then read
+// just that strip in Arabic (destination, start place, end place).
+async function readArabic(cv, data) {
+  const W = ocrWords(data), out = {}, w = await getAra(), strip = async (x0, y0, x1, y1) => {
+    const c = document.createElement('canvas'), wd = Math.max(1, x1 - x0), ht = Math.max(1, y1 - y0); c.width = wd; c.height = ht; c.getContext('2d').drawImage(cv, x0, y0, wd, ht, 0, 0, wd, ht);
+    const r = await w.recognize(c); return (r.data.text || '').replace(/\s+/g, ' ').trim()
+  };
+  const right = Math.round(cv.width * 0.80), find = re => W.find(x => re.test(x.text || ''));
+  const dir = find(/^Direction$/i);
+  if (dir) { const b = dir.bbox, h = b.y1 - b.y0; out.dest = await strip(b.x1 + h * 4, Math.max(0, b.y0 - h * 0.6), right, b.y1 + h * 1.3) }
+  // start / end place: the value sits on the line above each "Time:" label (the "Place:" label itself is often missed)
+  const u = dir ? dir.bbox.y1 - dir.bbox.y0 : Math.round(cv.height / 120), times = W.filter(x => /^Time:?$/i.test(x.text || '')).sort((p, q) => p.bbox.y0 - q.bbox.y0);
+  for (const [i, k] of [[0, 'from'], [1, 'to']]) { const t = times[i]; if (!t) continue; const b = t.bbox; out[k] = await strip(b.x1 + u * 2, Math.max(0, b.y0 - u * 2.5), right - u * 3, b.y0 - u * 0.1) }
+  const clean = s => String(s || '').replace(/^[^\u0600-\u06FF0-9(]+|[^\u0600-\u06FF0-9)]+$/g, '').trim();
+  for (const k of ['dest', 'from', 'to']) if (out[k] !== undefined) out[k] = clean(out[k]);
+  return out
+}
+const normAr = s => String(s ?? '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[^\u0600-\u06FFa-z0-9\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+// best destination in the contract price list for a text read from the form
+function matchPlace(txt) {
+  const T = normAr(txt).split(' ').filter(w => w.length > 1); if (!T.length) return null; let best = null, sc = 0;
+  for (const d of P.dest) { if (d[1].includes('الساعة الفردية')) continue; const N = normAr(d[1] + ' ' + d[0]).split(' '), hit = T.filter(w => N.some(n => n === w || (w.length > 3 && (n.startsWith(w) || w.startsWith(n))))).length, s = hit / T.length + hit * 0.01; if (s > sc) { sc = s; best = d } }
+  return best && sc >= 0.6 ? { c: best[0], n: best[1] } : null
+}
 const to24 = (h, m, ap) => { h = +h % 12 + (/p/i.test(ap) ? 12 : 0); return String(h).padStart(2, '0') + ':' + m };
 const digits = s => String(s ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
 function parseForm(txt) {
@@ -482,11 +513,14 @@ function judge(t, f) {
   if (!f.bill) unread = true; else if (!digits(t.req)) diffs.push('d_nobill'); else if (digits(t.req) !== digits(f.bill)) diffs.push('d_bill');
   if (!f.date) unread = true; else if (f.date !== t.date) diffs.push('d_date');
   if (f.car) { const mic = /micro|mini|bus/i.test(f.car); if (mic !== (+t.ctype === 2)) diffs.push('d_car') }
+  if (f.place && t.mode !== 'hour' && (t.places || []).length && !(t.places || []).some(p => p.c === f.place.c && p.n === f.place.n)) diffs.push('d_dest');
   return { ...f, diffs, res: diffs.length ? 'diff' : unread ? 'unread' : 'ok', at: Date.now() }
 }
 async function autoCheck(t, F) {
   F = F || await getForm(t); if (!F) throw new Error('form');
-  const w = await getOcr(), { data } = await w.recognize(await formCanvas(F)), r = judge(t, parseForm(data.text || ''));
+  const w = await getOcr(), cv = await formCanvas(F), { data } = await w.recognize(cv), f = parseForm(data.text || '');
+  try { Object.assign(f, await readArabic(cv, data)); if (f.dest) f.place = matchPlace(f.dest) } catch { }
+  const r = judge(t, f);
   try { await updateDoc(doc(db, 'trips', t.id), { autoCheck: r }) } catch { }
   t.autoCheck = r; return r
 }
@@ -494,8 +528,8 @@ const autoTag = t => { const a = t.autoCheck; if (!a) return ''; const k = a.res
 function drawOcr(t) {
   const a = t.autoCheck; if (!a) { $('ocrOut').innerHTML = ''; return }
   const ok = (v, good) => v ? (good ? ' ✓' : ' ✗') : '';
-  const rows = [[tr('oBill'), a.bill, t.req, a.bill && digits(a.bill) === digits(t.req)], [tr('oDate'), a.date, t.date, a.date === t.date], [tr('oCar'), a.car, tyName(t.ctype), a.car && !a.diffs.includes('d_car')], [tr('oTime'), a.t1 ? a.t1 + ' – ' + (a.t2 || '') : '', (t.t1 || '') + ' – ' + (t.t2 || ''), null]];
-  $('ocrOut').innerHTML = `<div class="row" style="margin-top:6px">${autoTag(t)}</div><table class="ocrt"><thead><tr><th>${esc(tr('oField'))}</th><th>${esc(tr('oForm'))}</th><th>${esc(tr('oLog'))}</th></tr></thead><tbody>${rows.map(([k, f, l, g]) => `<tr><td>${esc(k)}</td><td dir="ltr">${esc(f || tr('unread'))}${g === null ? '' : esc(ok(f, g))}</td><td dir="ltr">${esc(l || '—')}</td></tr>`).join('')}</tbody></table>`;
+  const rows = [[tr('oBill'), a.bill, t.req, a.bill && digits(a.bill) === digits(t.req)], [tr('oDate'), a.date, t.date, a.date === t.date], [tr('oCar'), a.car, tyName(t.ctype), a.car && !a.diffs.includes('d_car')], [tr('oTime'), a.t1 ? a.t1 + ' – ' + (a.t2 || '') : '', (t.t1 || '') + ' – ' + (t.t2 || ''), null], [tr('bkDest'), a.dest, placesTxt(t), a.place ? !a.diffs.includes('d_dest') : null]];
+  $('ocrOut').innerHTML = `<div class="row" style="margin-top:6px">${autoTag(t)}</div><table class="ocrt"><thead><tr><th>${esc(tr('oField'))}</th><th>${esc(tr('oForm'))}</th><th>${esc(tr('oLog'))}</th></tr></thead><tbody>${rows.map(([k, f, l, g]) => `<tr><td>${esc(k)}</td><td dir="auto">${esc(f || tr('unread'))}${g === null ? '' : esc(ok(f, g))}</td><td dir="auto">${esc(l || '—')}</td></tr>`).join('')}</tbody></table>`;
   $('ocrNote').textContent = tr('ocrHint');
   if (a.res === 'diff' && !$('cmpNote').value) $('cmpNote').value = a.diffs.map(d => tr(d)).join(tr('sep'))
 }
@@ -543,7 +577,7 @@ function drawWeek() {
   $('bkTable').tBodies[0].innerHTML = L.map(b => {
     const t = staff ? bkTrip(b) : null, co = b.status === 'confirmed' ? `<span class="tag ok">${esc(tr('bkOk'))}</span><br><span class="note">${esc([b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – '))}</span>${b.companyNote ? '<br><span class="note">' + esc(b.companyNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('bkNew'))}</span>`;
     const tl = t ? `<span class="tag ok">${esc(tr('bkLogged'))}</span><br><span class="note">${esc(t.ref)}</span>` : b.date < td ? `<span class="tag bad">${esc(tr('bkMissed'))}</span>` : `<span class="note">${esc(tr('bkNotLogged'))}</span>`;
-    return `<tr><td class="n">${esc(dayName(b.date))}<br><span class="note">${esc(b.date)}</span></td><td>${esc(b.bill)}</td><td>${b.emp ? esc(b.emp) : `<span class="tag bad">${esc(tr('bkNeedEmp'))}</span>`}${b.pass ? '<br><span class="note">' + esc(b.pass) + '</span>' : ''}</td><td class="n"><span dir="ltr">${esc(b.t1 || '')}–${esc(b.t2 || '')}</span></td><td>${esc(tyName(b.ctype))}</td><td>${esc(b.dest || '')}</td><td>${co}</td><td${staff ? '' : ' hidden'}>${tl}</td><td>${b.hasForm ? `<button class="lk" data-bkform="${esc(b.id)}">${esc(tr('bkForm'))}</button>` : ''}${ROLE === 'admin' || ROLE === 'company' ? `<button class="lk" data-bkedit="${esc(b.id)}">${esc(tr(ROLE === 'company' && b.status !== 'confirmed' ? 'bkConfirm' : 'edit'))}</button>` : ''}</td></tr>`
+    return `<tr><td class="n">${esc(dayName(b.date))}<br><span class="note">${esc(b.date)}</span></td><td>${esc(b.bill)}</td><td>${b.emp ? esc(b.emp) : `<span class="tag bad">${esc(tr('bkNeedEmp'))}</span>`}${b.pass ? '<br><span class="note">' + esc(b.pass) + '</span>' : ''}</td><td class="n"><span dir="ltr">${esc(b.t1 || '')}–${esc(b.t2 || '')}</span></td><td>${esc(tyName(b.ctype))}</td><td>${esc(b.dest || '')}${b.from || b.to ? '<br><span class="note">' + esc([b.from, b.to].filter(Boolean).join(' ← ')) + '</span>' : ''}</td><td>${co}</td><td${staff ? '' : ' hidden'}>${tl}</td><td>${b.hasForm ? `<button class="lk" data-bkform="${esc(b.id)}">${esc(tr('bkForm'))}</button>` : ''}${ROLE === 'admin' || ROLE === 'company' ? `<button class="lk" data-bkedit="${esc(b.id)}">${esc(tr(ROLE === 'company' && b.status !== 'confirmed' ? 'bkConfirm' : 'edit'))}</button>` : ''}</td></tr>`
   }).join('') || `<tr><td colspan="9">${esc(tr('bkNone'))}</td></tr>`;
   labelCells($('bkTable'))
 }
@@ -560,10 +594,11 @@ $('bkFiles').addEventListener('change', async e => {
   for (const f of files) {
     setMsg('bkUpMsg', '', tr('bkReading', ++n, files.length));
     try {
-      const F = await prepForm(f), w = await getOcr(), { data } = await w.recognize(await formCanvas(F)), txt = data.text || '', p = parseForm(txt), x = parseExtra(txt), u = matchEmp(x.pass || '');
+      const F = await prepForm(f), w = await getOcr(), cv = await formCanvas(F), { data } = await w.recognize(cv), txt = data.text || '', p = parseForm(txt), x = parseExtra(txt), u = matchEmp(x.pass || '');
+      let ar = {}; try { ar = await readArabic(cv, data) } catch { } const place = ar.dest ? matchPlace(ar.dest) : null;
       const bill = digits(p.bill), id = bill ? 'BK' + bill : 'BK' + Date.now().toString(36).toUpperCase();
       const { id: _i, ...old } = wkBk.find(b => b.id === id) || {};
-      const B = { bill: p.bill || '', date: p.date || old.date || '', t1: p.t1 || old.t1 || '', t2: p.t2 || old.t2 || '', ctype: p.car ? (/micro|mini|bus/i.test(p.car) ? 2 : 0) : (old.ctype ?? 0), email: u?.id || old.email || '', emp: u?.name || old.emp || '', pass: x.pass || old.pass || '', phone: x.phone || old.phone || '', dest: old.dest || '', hasForm: true, status: old.status || 'new', created: old.created || Date.now(), by: ME.email };
+      const B = { bill: p.bill || '', date: p.date || old.date || '', t1: p.t1 || old.t1 || '', t2: p.t2 || old.t2 || '', ctype: p.car ? (/micro|mini|bus/i.test(p.car) ? 2 : 0) : (old.ctype ?? 0), email: u?.id || old.email || '', emp: u?.name || old.emp || '', pass: x.pass || old.pass || '', phone: x.phone || old.phone || '', dest: old.dest || ar.dest || '', place: old.place || place || null, from: old.from || ar.from || '', to: old.to || ar.to || '', hasForm: true, status: old.status || 'new', created: old.created || Date.now(), by: ME.email };
       await setDoc(doc(db, 'forms', id), { ...F, email: B.email || ME.email, ref: id });
       await setDoc(doc(db, 'bookings', id), { ...old, ...B }); done++;
       if (B.date && (B.date < weekStart($('wkDate').value) || B.date > addDays(weekStart($('wkDate').value), 6))) { $('wkDate').value = weekStart(B.date); subWeek() }
@@ -593,7 +628,7 @@ const coFields = () => ({ driver: $('bDrv').value.trim(), dPhone: $('bDPh').valu
 $('bkSave').addEventListener('click', async () => {
   const bill = $('bBill').value.trim(), date = $('bDate').value; if (!bill || !date) return setMsg('bkEditMsg', 'err', tr('bkNeedBill'));
   const u = users.find(x => x.id === $('bEmp').value), id = bkCur?.id || 'BK' + (digits(bill) || Date.now().toString(36).toUpperCase());
-  const B = { bill, date, t1: $('bT1').value, t2: $('bT2').value, ctype: +$('bType').value, email: u?.id || '', emp: u?.name || '', dest: $('bDest').value.trim(), pass: $('bPass').value.trim(), phone: $('bPhone').value.trim(), ...coFields(), hasForm: !!bkCur?.hasForm, status: bkCur?.status || 'new', created: bkCur?.created || Date.now(), by: ME.email };
+  const B = { bill, date, t1: $('bT1').value, t2: $('bT2').value, ctype: +$('bType').value, email: u?.id || '', emp: u?.name || '', dest: $('bDest').value.trim(), place: matchPlace($('bDest').value) || null, from: bkCur?.from || '', to: bkCur?.to || '', pass: $('bPass').value.trim(), phone: $('bPhone').value.trim(), ...coFields(), hasForm: !!bkCur?.hasForm, status: bkCur?.status || 'new', created: bkCur?.created || Date.now(), by: ME.email };
   try { await setDoc(doc(db, 'bookings', id), B); setMsg('bkEditMsg', 'ok', tr('bkSaved')); setTimeout(() => $('bkEdit').hidden = true, 600) } catch (err) { setMsg('bkEditMsg', 'err', tr('actFail', err.code || err.message)) }
 });
 $('bkConfirm').addEventListener('click', async () => {
@@ -620,7 +655,7 @@ $('bkPdf').addEventListener('click', async () => {
   const s = weekStart($('wkDate').value), e = addDays(s, 6), btn = $('bkPdf'); btn.disabled = true;
   try {
     await loadPdfLib(); const out = await PDFLib.PDFDocument.create();
-    const rows = L.map((b, i) => [i + 1, dayName(b.date), b.date, b.bill, b.t1, b.t2, tyName(b.ctype), b.emp, b.pass, b.phone, b.dest, tr(b.status === 'confirmed' ? 'bkOk' : 'bkNew'), [b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – ')]);
+    const rows = L.map((b, i) => [i + 1, dayName(b.date), b.date, b.bill, b.t1, b.t2, tyName(b.ctype), b.emp, b.pass, b.phone, [b.dest, b.from || b.to ? '(' + [b.from, b.to].filter(Boolean).join(' ← ') + ')' : ''].filter(Boolean).join(' '), tr(b.status === 'confirmed' ? 'bkOk' : 'bkNew'), [b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – ')]);
     for (const c of tablePages(tr('bkWeekTitle', s, e), tr('tripsN', L.length), tr('bkCols'), rows, [44, 110, 115, 110, 70, 70, 120, 150, 0, 125, 0, 120, 190])) await addCanvas(out, c);
     for (let i = 0; i < L.length; i++) { setMsg('bkMsg', '', tr('pdfWorking', i + 1, L.length)); const F = await getForm({ hasForm: L[i].hasForm, id: L[i].id }); if (F) await addForm(out, F) }
     await savePdf(out, 'Week' + s + '.pdf'); setMsg('bkMsg', 'ok', tr('pdfDone'))
@@ -639,7 +674,8 @@ function fillPick() {
 }
 $('pickBk').addEventListener('change', () => {
   const b = myBk.find(x => x.id === $('pickBk').value) || null; pickedBk = b; $('pickNote').textContent = b ? tr('pickNote') : '';
-  if (b) { $('req').value = b.bill || ''; if (b.date) $('date').value = b.date; $('ctype').value = String(b.ctype ?? 0); if (b.carNo) $('carNo').value = b.carNo; if (b.driver) $('driver').value = b.driver; if (b.dPhone) $('dPhone').value = b.dPhone; if (b.t1 && !$('t1').value) $('t1').value = b.t1; if (b.t2 && !$('t2').value) $('t2').value = b.t2 }
+  if (b) { $('req').value = b.bill || ''; if (b.date) $('date').value = b.date; $('ctype').value = String(b.ctype ?? 0); if (b.carNo) $('carNo').value = b.carNo; if (b.driver) $('driver').value = b.driver; if (b.dPhone) $('dPhone').value = b.dPhone; if (b.t1 && !$('t1').value) $('t1').value = b.t1; if (b.t2 && !$('t2').value) $('t2').value = b.t2;
+    const pl = b.place || (b.dest ? matchPlace(b.dest) : null), i = pl ? P.dest.findIndex(d => d[0] === pl.c && d[1] === pl.n) : -1; if (i >= 0) { $('mode').value = 'day'; $('destBox').hidden = false; $('afterWrap').hidden = false; $('center').value = pl.c; if (!picked.includes(i)) picked = [...picked, i]; drawVillages() } }
   calc()
 });
 
