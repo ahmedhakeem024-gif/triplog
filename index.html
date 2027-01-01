@@ -101,7 +101,9 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 </div>
 <p class="sub" data-tx="timeH"></p>
 <div class="f">
+<label><span data-tx="fromPl"></span><input id="fromPl"></label>
 <label><span data-tx="t1"></span><input id="t1" type="time" required></label>
+<label><span data-tx="toPl"></span><input id="toPl"></label>
 <label><span data-tx="t2"></span><input id="t2" type="time" required></label>
 <label><span data-tx="o1"></span><input id="o1" type="number" inputmode="numeric" min="0"></label>
 <label><span data-tx="o2"></span><input id="o2" type="number" inputmode="numeric" min="0"></label>
@@ -174,7 +176,7 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 </div>
 <div class="row" style="margin-bottom:12px"><button class="btn" id="bkPdf" type="button" data-tx="bkPdf"></button><button class="btn alt" id="bkAdd" type="button" data-tx="bkAdd"></button></div>
 <div class="figs" id="bkFigs"></div>
-<div class="scroll"><table class="stack" id="bkTable"><thead><tr><th data-tx="thDate"></th><th data-tx="fBill"></th><th data-tx="thEmp"></th><th data-tx="fTime"></th><th data-tx="ctype"></th><th data-tx="bkDest"></th><th data-tx="bkCo"></th><th data-tx="bkTrip"></th><th></th></tr></thead><tbody></tbody></table></div>
+<div class="scroll"><table class="stack" id="bkTable"><thead><tr><th data-tx="thDate"></th><th data-tx="fBill"></th><th data-tx="thEmp"></th><th data-tx="ptStart"></th><th data-tx="ptEnd"></th><th data-tx="bkDest"></th><th data-tx="ctype"></th><th data-tx="bkCo"></th><th data-tx="bkTrip"></th><th></th></tr></thead><tbody></tbody></table></div>
 <p class="msg" id="bkMsg"></p>
 </section>
 <section id="t-admin" hidden>
@@ -237,14 +239,19 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 id="bkEditH" style="font-size:20px"></h2><button class="btn alt" id="bkClose" type="button" data-tx="close"></button></div>
 <div class="f" id="bkAdminF">
 <label><span data-tx="fBill"></span><input id="bBill" inputmode="numeric"></label>
+<label><span data-tx="prog"></span><input id="bProj"></label>
 <label><span data-tx="date"></span><input id="bDate" type="date"></label>
-<label><span data-tx="t1"></span><input id="bT1" type="time"></label>
-<label><span data-tx="t2"></span><input id="bT2" type="time"></label>
-<label><span data-tx="ctype"></span><select id="bType"><option value="0" data-tx="ty0"></option><option value="1" data-tx="ty1"></option><option value="2" data-tx="ty2"></option></select></label>
-<label><span data-tx="emp"></span><select id="bEmp"></select></label>
+<label><span data-tx="bkBookDate"></span><input id="bBook" type="date"></label>
 <label><span data-tx="bkDest"></span><input id="bDest"></label>
+<label><span data-tx="bkPurpose"></span><input id="bPurpose"></label>
 <label><span data-tx="bkPass"></span><input id="bPass"></label>
 <label><span data-tx="bkPhone"></span><input id="bPhone" dir="ltr" inputmode="tel"></label>
+<label><span data-tx="ctype"></span><select id="bType"><option value="0" data-tx="ty0"></option><option value="1" data-tx="ty1"></option><option value="2" data-tx="ty2"></option></select></label>
+<label><span data-tx="fromPl"></span><input id="bFrom"></label>
+<label><span data-tx="t1"></span><input id="bT1" type="time"></label>
+<label><span data-tx="toPl"></span><input id="bTo"></label>
+<label><span data-tx="t2"></span><input id="bT2" type="time"></label>
+<label><span data-tx="emp"></span><select id="bEmp"></select></label>
 </div>
 <div class="f" id="bkCoF" style="margin-top:12px">
 <label><span data-tx="driver"></span><input id="bDrv"></label>

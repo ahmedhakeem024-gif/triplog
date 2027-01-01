@@ -139,7 +139,7 @@ function compute(t, PP = P) {
   out.extraH = Math.max(0, Math.ceil(out.hours - 8 - 1e-9)); out.extra = out.extraH * (PP.extraHour?.[ty] || 0);
   out.afterH = +t.after || 0; out.after = out.afterH * (hr ? hr[2 + ty] : 0); out.total = out.base + out.extra + out.after; return out
 }
-function formTrip() { return { req: $('req').value.trim(), date: $('date').value, emp: $('emp').value.trim(), prog: $('prog').value.trim(), pcode: $('pcode').value.trim(), ctype: +$('ctype').value, carNo: $('carNo').value.trim(), driver: $('driver').value.trim(), dPhone: $('dPhone').value.trim(), t1: $('t1').value, t2: $('t2').value, o1: $('o1').value, o2: $('o2').value, mode: $('mode').value, after: +$('after').value || 0, places: picked.map(i => ({ c: P.dest[i][0], n: P.dest[i][1] })), sameArea: $('sameArea').checked, notes: $('notes').value.trim() } }
+function formTrip() { return { req: $('req').value.trim(), date: $('date').value, emp: $('emp').value.trim(), prog: $('prog').value.trim(), pcode: $('pcode').value.trim(), ctype: +$('ctype').value, carNo: $('carNo').value.trim(), driver: $('driver').value.trim(), dPhone: $('dPhone').value.trim(), fromPl: $('fromPl').value.trim(), toPl: $('toPl').value.trim(), t1: $('t1').value, t2: $('t2').value, o1: $('o1').value, o2: $('o2').value, mode: $('mode').value, after: +$('after').value || 0, places: picked.map(i => ({ c: P.dest[i][0], n: P.dest[i][1] })), sameArea: $('sameArea').checked, notes: $('notes').value.trim() } }
 function calc() {
   const c = compute(formTrip()); $('total').textContent = money(c.total); $('sup').textContent = tr('supBy', P.supplier || '');
   $('breakdown').innerHTML = [[tr('base'), fmt(c.base)], [tr('extraH', c.extraH), fmt(c.extra)], [tr('afterH', c.afterH), fmt(c.after)], [tr('dur'), tr('hrs', c.hours.toFixed(1))]].map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
@@ -191,12 +191,12 @@ $('tripForm').addEventListener('submit', async e => {
   if (res !== 'ok' && res !== 'queued') return err(tr('saveFail', res.code || res.message || res));
   setMsg('msg', 'ok', res === 'ok' ? tr('savedOk') : tr('savedQ'));
   showReceipt(trip);
-  ['req', 'carNo', 'driver', 'dPhone', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); FORM = null; $('formFile').value = ''; $('formInfo').textContent = ''; pickedBk = null; fillPick(); calc();
+  ['req', 'carNo', 'driver', 'dPhone', 'fromPl', 'toPl', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); FORM = null; $('formFile').value = ''; $('formInfo').textContent = ''; pickedBk = null; fillPick(); calc();
 });
 
 /* ---------- receipt ---------- */
 const placesTxt = t => t.mode === 'hour' ? tr('hourPlace') : (t.places || []).map(p => p.n).join(tr('sep'));
-function receiptText(t) { return [tr('rcTitle'), tr('rcRef', t.ref), tr('rcReq', t.req), tr('rcDate', t.date, t.t1, t.t2), tr('rcCar', tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')), tr('rcDrv', t.driver), t.dPhone ? tr('rcDPh', t.dPhone) : '', tr('rcEmp', t.emp), tr('rcPl', placesTxt(t)), t.o1 && t.o2 ? tr('rcOdo', t.o1, t.o2, +t.o2 - +t.o1) : '', tr('rcCost', fmt(t.cost))].filter(Boolean).join('\n') }
+function receiptText(t) { return [tr('rcTitle'), tr('rcRef', t.ref), tr('rcReq', t.req), tr('rcDate', t.date, t.t1, t.t2), t.fromPl ? tr('rcFrom', t.fromPl) : '', t.toPl ? tr('rcTo', t.toPl) : '', tr('rcCar', tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')), tr('rcDrv', t.driver), t.dPhone ? tr('rcDPh', t.dPhone) : '', tr('rcEmp', t.emp), tr('rcPl', placesTxt(t)), t.o1 && t.o2 ? tr('rcOdo', t.o1, t.o2, +t.o2 - +t.o1) : '', tr('rcCost', fmt(t.cost))].filter(Boolean).join('\n') }
 function showReceipt(t) { lastReceipt = t; const tx = receiptText(t); $('rRef').textContent = t.ref; $('rTxt').textContent = tx; $('rTxt').dir = LANG === 'ar' ? 'rtl' : 'ltr'; $('rWa').href = 'https://wa.me/?text=' + encodeURIComponent(tx); $('rNote').textContent = tr('rNote'); $('receipt').hidden = false; $('receipt').scrollIntoView({ block: 'nearest' }) }
 $('rCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('rTxt').textContent); $('rNote').textContent = tr('copied') } catch { $('rNote').textContent = tr('copyFail') } });
 $('tripForm').addEventListener('input', () => $('receipt').hidden = true);
@@ -236,7 +236,7 @@ function drawAdmin() {
   const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), byT = [0, 1, 2].map(i => L.filter(t => +t.ctype === i).reduce((s, t) => s + t.calc.total, 0));
   $('aFigs').innerHTML = [[tr('figCount'), L.length], [tr('figTot'), money(tot)], [tr('figVat'), money(tot * 1.14)], [tr('figNoForm'), L.filter(t => !t.hasForm).length], [tr('figUnchecked'), L.filter(t => t.hasForm && !t.formCheck).length], [tr('figBad'), L.filter(t => t.formCheck === 'bad').length], [tyName(0), fmt(byT[0])], [tyName(1), fmt(byT[1])], [tyName(2), fmt(byT[2])]].map(fig).join('');
   const img = (s, l, t) => typeof s === 'string' && s.startsWith('data:image/') ? '<span class="note">' + esc(l) + '</span><img class="sigimg" alt="' + esc(l) + '" data-cap="' + esc(l + ' – ' + t.ref + (t.req ? ' / ' + t.req : '')) + '" src="' + esc(s) + '">' : '';
-  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span>${t.booking ? '' : `<br><span class="tag warn">${esc(tr('noBk'))}</span>`}</td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}${t.dPhone ? ' – <span dir="ltr">' + esc(t.dPhone) + '</span>' : ''}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `${chkTag(t)}<br><button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td><button class="lk" data-pdf="${esc(t.id)}">${esc(tr('pdfOne'))}</button>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
+  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span>${t.booking ? '' : `<br><span class="tag warn">${esc(tr('noBk'))}</span>`}</td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}${t.dPhone ? ' – <span dir="ltr">' + esc(t.dPhone) + '</span>' : ''}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.fromPl || t.toPl ? '<br><span class="note">' + esc([t.fromPl, t.toPl].filter(Boolean).join(' ← ')) + '</span>' : ''}${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `${chkTag(t)}<br><button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td><button class="lk" data-pdf="${esc(t.id)}">${esc(tr('pdfOne'))}</button>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
   labelCells($('aTable'))
 }
 $('aTable').addEventListener('click', e => { const im = e.target.closest('img.sigimg'); if (!im) return; $('sigBig').src = im.src; $('sigCap').textContent = im.dataset.cap || ''; $('sigView').hidden = false });
@@ -253,7 +253,7 @@ let cmpTrip = null, cmpURL = null, cmpForm = null;
 async function openCompare(t) {
   cmpTrip = t; cmpForm = null; $('cmpForm').innerHTML = ''; $('cmpOpen').hidden = true; setMsg('cmpMsg', '', ''); $('cmpNote').value = t.formCheckNote || ''; $('ocrNote').textContent = ''; drawOcr(t);
   $('cmpActs').hidden = !(ROLE === 'admin' || ROLE === 'viewer');
-  $('cmpFacts').innerHTML = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('fTime'), '\u2066' + (t.t1 || '') + ' – ' + (t.t2 || '') + '\u2069'], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')], [tr('thPl'), placesTxt(t)], [tr('emp'), t.emp], [tr('driver'), t.driver + (t.dPhone ? ' – ' + t.dPhone : '')], [tr('thSt'), t.formCheck ? tr(t.formCheck === 'ok' ? 'chkOk' : 'chkBad') + (t.formCheckBy ? ' – ' + tr('chkBy', t.formCheckBy) : '') : tr('chkNone')]].map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
+  $('cmpFacts').innerHTML = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('ptStart'), [t.fromPl, t.t1].filter(Boolean).join(' – ')], [tr('ptEnd'), [t.toPl, t.t2].filter(Boolean).join(' – ')], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')], [tr('thPl'), placesTxt(t)], [tr('emp'), t.emp], [tr('driver'), t.driver + (t.dPhone ? ' – ' + t.dPhone : '')], [tr('thSt'), t.formCheck ? tr(t.formCheck === 'ok' ? 'chkOk' : 'chkBad') + (t.formCheckBy ? ' – ' + tr('chkBy', t.formCheckBy) : '') : tr('chkNone')]].map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
   $('cmp').hidden = false;
   try {
     const s = await getDoc(doc(db, 'forms', t.formId || t.id)); if (!s.exists()) throw 0; const F = s.data();
@@ -313,8 +313,8 @@ $('expAll').addEventListener('click', () => {
   const L = adminTrips(), mo = $('aMonth').value;
   saveXlsx('TripLog' + mo + '.xlsx', {
     title: tr('logTitle', mo), sub: tr('tripsN', L.length), head: tr('csvAll'),
-    rows: L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.dPhone || '', t.t1, t.t2, t.o1 ? +t.o1 : '', t.o2 ? +t.o2 : '', km(t), placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, t.hasForm ? '✓' : tr('noForm'), chkTxt(t), t.formCheckNote || '', tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes]),
-    widths: [11, 16, 11, 20, 26, 14, 16, 14, 11, 16, 14, 7, 7, 10, 10, 9, 30, 10, 10, 12, 11, 30, 11, 15, 24, 12, 24], wrap: [4, 17, 22, 25, 27], money: [18, 19, 20, 21]
+    rows: L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.dPhone || '', t.fromPl || '', t.t1, t.toPl || '', t.t2, t.o1 ? +t.o1 : '', t.o2 ? +t.o2 : '', km(t), placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, t.hasForm ? '✓' : tr('noForm'), chkTxt(t), t.formCheckNote || '', tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes]),
+    widths: [11, 16, 11, 20, 26, 14, 16, 14, 11, 16, 14, 22, 7, 22, 7, 10, 10, 9, 30, 10, 10, 12, 11, 30, 11, 15, 24, 12, 24], wrap: [4, 12, 14, 19, 24, 27, 29], money: [20, 21, 22, 23]
   })
 });
 $('expCo').addEventListener('click', () => {
@@ -359,7 +359,7 @@ async function tripSheet(t, F) {
   cellText(g, tr('logSheet'), M, 110, W - 2 * M, 60, { size: 40, bold: true, align: 'center', pad: 0 });
   g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(W / 2 - 190, 180, 380, 56); cellText(g, t.ref, W / 2 - 190, 180, 380, 56, { size: 28, bold: true, align: 'center' });
   // details table
-  const rows = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('emp'), t.emp], [tr('prog'), [t.prog, t.pcode].filter(Boolean).join(' – ')], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' – ' + t.carNo : '')], [tr('driver'), t.driver], ...(t.dPhone ? [[tr('dPhone'), t.dPhone]] : []), [tr('t1'), t.t1], [tr('t2'), t.t2], [tr('dur'), tr('hrs', c0.hours.toFixed(1))]];
+  const rows = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('emp'), t.emp], [tr('prog'), [t.prog, t.pcode].filter(Boolean).join(' – ')], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' – ' + t.carNo : '')], [tr('driver'), t.driver], ...(t.dPhone ? [[tr('dPhone'), t.dPhone]] : []), [tr('ptStart'), [t.fromPl, t.t1].filter(Boolean).join(' – ')], [tr('ptEnd'), [t.toPl, t.t2].filter(Boolean).join(' – ')], [tr('dur'), tr('hrs', c0.hours.toFixed(1))]];
   if (t.o1 || t.o2) rows.push([tr('o1'), t.o1 || '—'], [tr('o2'), t.o2 || '—'], [tr('distance'), km(t) !== '' ? km(t) + ' ' + tr('km') : '—']);
   rows.push([tr('modeH'), tr(t.mode === 'hour' ? 'modeHour' : 'modeDay')]);
   if (t.mode !== 'hour') { rows.push([tr('thPl'), (t.places || []).map(p => p.n + ' (' + cName(p.c) + ')').join(tr('sep'))]); if ((t.places || []).length > 1) rows.push([tr('sameAreaL'), tr(t.sameArea ? 'yes' : 'no')]); if (+t.after) rows.push([tr('after'), t.after]) }
@@ -528,7 +528,7 @@ const autoTag = t => { const a = t.autoCheck; if (!a) return ''; const k = a.res
 function drawOcr(t) {
   const a = t.autoCheck; if (!a) { $('ocrOut').innerHTML = ''; return }
   const ok = (v, good) => v ? (good ? ' ✓' : ' ✗') : '';
-  const rows = [[tr('oBill'), a.bill, t.req, a.bill && digits(a.bill) === digits(t.req)], [tr('oDate'), a.date, t.date, a.date === t.date], [tr('oCar'), a.car, tyName(t.ctype), a.car && !a.diffs.includes('d_car')], [tr('oTime'), a.t1 ? a.t1 + ' – ' + (a.t2 || '') : '', (t.t1 || '') + ' – ' + (t.t2 || ''), null], [tr('bkDest'), a.dest, placesTxt(t), a.place ? !a.diffs.includes('d_dest') : null]];
+  const rows = [[tr('oBill'), a.bill, t.req, a.bill && digits(a.bill) === digits(t.req)], [tr('oDate'), a.date, t.date, a.date === t.date], [tr('oCar'), a.car, tyName(t.ctype), a.car && !a.diffs.includes('d_car')], [tr('ptStart'), [a.from, a.t1].filter(Boolean).join(' – '), [t.fromPl, t.t1].filter(Boolean).join(' – '), null], [tr('ptEnd'), [a.to, a.t2].filter(Boolean).join(' – '), [t.toPl, t.t2].filter(Boolean).join(' – '), null], [tr('bkDest'), a.dest, placesTxt(t), a.place ? !a.diffs.includes('d_dest') : null]];
   $('ocrOut').innerHTML = `<div class="row" style="margin-top:6px">${autoTag(t)}</div><table class="ocrt"><thead><tr><th>${esc(tr('oField'))}</th><th>${esc(tr('oForm'))}</th><th>${esc(tr('oLog'))}</th></tr></thead><tbody>${rows.map(([k, f, l, g]) => `<tr><td>${esc(k)}</td><td dir="auto">${esc(f || tr('unread'))}${g === null ? '' : esc(ok(f, g))}</td><td dir="auto">${esc(l || '—')}</td></tr>`).join('')}</tbody></table>`;
   $('ocrNote').textContent = tr('ocrHint');
   if (a.res === 'diff' && !$('cmpNote').value) $('cmpNote').value = a.diffs.map(d => tr(d)).join(tr('sep'))
@@ -573,12 +573,12 @@ function drawWeek() {
   const L = bkSorted(), staff = ROLE !== 'company', td = today();
   const miss = staff ? L.filter(b => b.date < td && !bkTrip(b)).length : 0;
   $('bkFigs').innerHTML = [[tr('figBk'), L.length], [tr('figBkNew'), L.filter(b => b.status !== 'confirmed').length], ...(staff ? [[tr('figBkMiss'), miss], [tr('figBkEmp'), L.filter(b => !b.email).length]] : [])].map(fig).join('');
-  $('bkTable').tHead.rows[0].cells[7].hidden = !staff;
+  $('bkTable').tHead.rows[0].cells[8].hidden = !staff;
   $('bkTable').tBodies[0].innerHTML = L.map(b => {
     const t = staff ? bkTrip(b) : null, co = b.status === 'confirmed' ? `<span class="tag ok">${esc(tr('bkOk'))}</span><br><span class="note">${esc([b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – '))}</span>${b.companyNote ? '<br><span class="note">' + esc(b.companyNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('bkNew'))}</span>`;
     const tl = t ? `<span class="tag ok">${esc(tr('bkLogged'))}</span><br><span class="note">${esc(t.ref)}</span>` : b.date < td ? `<span class="tag bad">${esc(tr('bkMissed'))}</span>` : `<span class="note">${esc(tr('bkNotLogged'))}</span>`;
-    return `<tr><td class="n">${esc(dayName(b.date))}<br><span class="note">${esc(b.date)}</span></td><td>${esc(b.bill)}</td><td>${b.emp ? esc(b.emp) : `<span class="tag bad">${esc(tr('bkNeedEmp'))}</span>`}${b.pass ? '<br><span class="note">' + esc(b.pass) + '</span>' : ''}</td><td class="n"><span dir="ltr">${esc(b.t1 || '')}–${esc(b.t2 || '')}</span></td><td>${esc(tyName(b.ctype))}</td><td>${esc(b.dest || '')}${b.from || b.to ? '<br><span class="note">' + esc([b.from, b.to].filter(Boolean).join(' ← ')) + '</span>' : ''}</td><td>${co}</td><td${staff ? '' : ' hidden'}>${tl}</td><td>${b.hasForm ? `<button class="lk" data-bkform="${esc(b.id)}">${esc(tr('bkForm'))}</button>` : ''}${ROLE === 'admin' || ROLE === 'company' ? `<button class="lk" data-bkedit="${esc(b.id)}">${esc(tr(ROLE === 'company' && b.status !== 'confirmed' ? 'bkConfirm' : 'edit'))}</button>` : ''}</td></tr>`
-  }).join('') || `<tr><td colspan="9">${esc(tr('bkNone'))}</td></tr>`;
+    return `<tr><td class="n">${esc(dayName(b.date))}<br><span class="note">${esc(b.date)}</span></td><td>${esc(b.bill)}</td><td>${b.emp ? esc(b.emp) : `<span class="tag bad">${esc(tr('bkNeedEmp'))}</span>`}${b.pass ? '<br><span class="note">' + esc(b.pass) + '</span>' : ''}</td><td>${esc(b.from || '')}<br><span class="note" dir="ltr">${esc(b.t1 || '')}</span></td><td>${esc(b.to || '')}<br><span class="note" dir="ltr">${esc(b.t2 || '')}</span></td><td>${esc(b.dest || '')}${b.purpose ? '<br><span class="note">' + esc(b.purpose) + '</span>' : ''}</td><td>${esc(tyName(b.ctype))}</td><td>${co}</td><td${staff ? '' : ' hidden'}>${tl}</td><td>${b.hasForm ? `<button class="lk" data-bkform="${esc(b.id)}">${esc(tr('bkForm'))}</button>` : ''}${ROLE === 'admin' || ROLE === 'company' ? `<button class="lk" data-bkedit="${esc(b.id)}">${esc(tr(ROLE === 'company' && b.status !== 'confirmed' ? 'bkConfirm' : 'edit'))}</button>` : ''}</td></tr>`
+  }).join('') || `<tr><td colspan="10">${esc(tr('bkNone'))}</td></tr>`;
   labelCells($('bkTable'))
 }
 // match the employee from the passenger names read on the form
@@ -587,7 +587,13 @@ function matchEmp(line) { const L = toks(line); let best = null, sc = 0; for (co
 function parseExtra(txt) {
   const r = {}; let m = txt.match(/Names\s*of\s*passengers\s+([^\n]+)/i);
   if (m) { const keep = []; for (const w of m[1].trim().split(/\s+/)) { if (!/^[A-Za-z][A-Za-z_.\-]*$/.test(w)) break; keep.push(w) } if (keep.length) r.pass = keep.join(' ').replace(/_/g, ' – ') }
-  m = txt.match(/Phone\s*Number\s+(\+?\d[\d ]{6,14}\d)/i); if (m) r.phone = m[1].replace(/\s/g, ''); return r
+  m = txt.match(/Phone\s*Number\s+(\+?\d[\d ]{6,14}\d)/i); if (m) r.phone = m[1].replace(/\s/g, '');
+  // English free text followed by unreadable Arabic: keep the words up to the last capitalised one
+  const eng = line => { const w = []; for (const x of line.trim().split(/\s+/)) { if (!/^[A-Za-z0-9][A-Za-z0-9&'_.,\-\/]*$/.test(x)) break; w.push(x) } let k = w.length; while (k > 0 && !/^[A-Z0-9]/.test(w[k - 1])) k--; return (k > 2 ? w.slice(0, k) : w).join(' ') };
+  m = txt.match(/Purpose\s*of\s*visit\s+([^\n]+)/i); if (m) r.purpose = eng(m[1]);
+  m = txt.match(/^\s*Project\s+([^\n]+)/im); if (m) r.project = eng(m[1]);
+  m = txt.match(/Date\s*of\s*book\w*\D{0,20}(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})/i); if (m) r.bookDate = m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  return r
 }
 $('bkFiles').addEventListener('change', async e => {
   const files = [...e.target.files]; if (!files.length) return; const bad = []; let n = 0, done = 0;
@@ -598,7 +604,7 @@ $('bkFiles').addEventListener('change', async e => {
       let ar = {}; try { ar = await readArabic(cv, data) } catch { } const place = ar.dest ? matchPlace(ar.dest) : null;
       const bill = digits(p.bill), id = bill ? 'BK' + bill : 'BK' + Date.now().toString(36).toUpperCase();
       const { id: _i, ...old } = wkBk.find(b => b.id === id) || {};
-      const B = { bill: p.bill || '', date: p.date || old.date || '', t1: p.t1 || old.t1 || '', t2: p.t2 || old.t2 || '', ctype: p.car ? (/micro|mini|bus/i.test(p.car) ? 2 : 0) : (old.ctype ?? 0), email: u?.id || old.email || '', emp: u?.name || old.emp || '', pass: x.pass || old.pass || '', phone: x.phone || old.phone || '', dest: old.dest || ar.dest || '', place: old.place || place || null, from: old.from || ar.from || '', to: old.to || ar.to || '', hasForm: true, status: old.status || 'new', created: old.created || Date.now(), by: ME.email };
+      const B = { bill: p.bill || '', date: p.date || old.date || '', t1: p.t1 || old.t1 || '', t2: p.t2 || old.t2 || '', ctype: p.car ? (/micro|mini|bus/i.test(p.car) ? 2 : 0) : (old.ctype ?? 0), email: u?.id || old.email || '', emp: u?.name || old.emp || '', pass: x.pass || old.pass || '', phone: x.phone || old.phone || '', dest: old.dest || ar.dest || '', place: old.place || place || null, from: old.from || ar.from || '', to: old.to || ar.to || '', purpose: old.purpose || x.purpose || '', project: old.project || x.project || '', bookDate: old.bookDate || x.bookDate || '', hasForm: true, status: old.status || 'new', created: old.created || Date.now(), by: ME.email };
       await setDoc(doc(db, 'forms', id), { ...F, email: B.email || ME.email, ref: id });
       await setDoc(doc(db, 'bookings', id), { ...old, ...B }); done++;
       if (B.date && (B.date < weekStart($('wkDate').value) || B.date > addDays(weekStart($('wkDate').value), 6))) { $('wkDate').value = weekStart(B.date); subWeek() }
@@ -611,7 +617,7 @@ function openBk(b) {
   bkCur = b; const co = ROLE === 'company';
   $('bkEditH').textContent = b ? tr('bkEditH', b.bill || b.id) : tr('bkNewH');
   $('bEmp').innerHTML = `<option value="">—</option>` + users.filter(u => u.role !== 'company').sort((x, y) => (x.name || '').localeCompare(y.name || '')).map(u => `<option value="${esc(u.id)}">${esc(u.name || u.id)}</option>`).join('');
-  const v = b || {}; $('bBill').value = v.bill || ''; $('bDate').value = v.date || $('wkDate').value; $('bT1').value = v.t1 || ''; $('bT2').value = v.t2 || ''; $('bType').value = String(v.ctype ?? 0); $('bEmp').value = v.email || ''; $('bDest').value = v.dest || ''; $('bPass').value = v.pass || ''; $('bPhone').value = v.phone || '';
+  const v = b || {}; $('bBill').value = v.bill || ''; $('bDate').value = v.date || $('wkDate').value; $('bT1').value = v.t1 || ''; $('bT2').value = v.t2 || ''; $('bFrom').value = v.from || ''; $('bTo').value = v.to || ''; $('bPurpose').value = v.purpose || ''; $('bProj').value = v.project || ''; $('bBook').value = v.bookDate || ''; $('bType').value = String(v.ctype ?? 0); $('bEmp').value = v.email || ''; $('bDest').value = v.dest || ''; $('bPass').value = v.pass || ''; $('bPhone').value = v.phone || '';
   $('bDrv').value = v.driver || ''; $('bDPh').value = v.dPhone || ''; $('bCar').value = v.carNo || ''; $('bCoNote').value = v.companyNote || '';
   $('bkAdminF').querySelectorAll('input,select').forEach(i => i.disabled = co); $('bkSave').hidden = co; $('bkDel').hidden = co || !b; $('bkConfirm').hidden = !co && !b;
   setMsg('bkEditMsg', '', ''); $('bkEdit').hidden = false
@@ -628,7 +634,7 @@ const coFields = () => ({ driver: $('bDrv').value.trim(), dPhone: $('bDPh').valu
 $('bkSave').addEventListener('click', async () => {
   const bill = $('bBill').value.trim(), date = $('bDate').value; if (!bill || !date) return setMsg('bkEditMsg', 'err', tr('bkNeedBill'));
   const u = users.find(x => x.id === $('bEmp').value), id = bkCur?.id || 'BK' + (digits(bill) || Date.now().toString(36).toUpperCase());
-  const B = { bill, date, t1: $('bT1').value, t2: $('bT2').value, ctype: +$('bType').value, email: u?.id || '', emp: u?.name || '', dest: $('bDest').value.trim(), place: matchPlace($('bDest').value) || null, from: bkCur?.from || '', to: bkCur?.to || '', pass: $('bPass').value.trim(), phone: $('bPhone').value.trim(), ...coFields(), hasForm: !!bkCur?.hasForm, status: bkCur?.status || 'new', created: bkCur?.created || Date.now(), by: ME.email };
+  const B = { bill, date, t1: $('bT1').value, t2: $('bT2').value, ctype: +$('bType').value, email: u?.id || '', emp: u?.name || '', dest: $('bDest').value.trim(), place: matchPlace($('bDest').value) || null, from: $('bFrom').value.trim(), to: $('bTo').value.trim(), purpose: $('bPurpose').value.trim(), project: $('bProj').value.trim(), bookDate: $('bBook').value, pass: $('bPass').value.trim(), phone: $('bPhone').value.trim(), ...coFields(), hasForm: !!bkCur?.hasForm, status: bkCur?.status || 'new', created: bkCur?.created || Date.now(), by: ME.email };
   try { await setDoc(doc(db, 'bookings', id), B); setMsg('bkEditMsg', 'ok', tr('bkSaved')); setTimeout(() => $('bkEdit').hidden = true, 600) } catch (err) { setMsg('bkEditMsg', 'err', tr('actFail', err.code || err.message)) }
 });
 $('bkConfirm').addEventListener('click', async () => {
@@ -655,8 +661,8 @@ $('bkPdf').addEventListener('click', async () => {
   const s = weekStart($('wkDate').value), e = addDays(s, 6), btn = $('bkPdf'); btn.disabled = true;
   try {
     await loadPdfLib(); const out = await PDFLib.PDFDocument.create();
-    const rows = L.map((b, i) => [i + 1, dayName(b.date), b.date, b.bill, b.t1, b.t2, tyName(b.ctype), b.emp, b.pass, b.phone, [b.dest, b.from || b.to ? '(' + [b.from, b.to].filter(Boolean).join(' ← ') + ')' : ''].filter(Boolean).join(' '), tr(b.status === 'confirmed' ? 'bkOk' : 'bkNew'), [b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – ')]);
-    for (const c of tablePages(tr('bkWeekTitle', s, e), tr('tripsN', L.length), tr('bkCols'), rows, [44, 110, 115, 110, 70, 70, 120, 150, 0, 125, 0, 120, 190])) await addCanvas(out, c);
+    const rows = L.map((b, i) => [i + 1, dayName(b.date), b.date, b.bill, [b.from, b.t1].filter(Boolean).join(' – '), [b.to, b.t2].filter(Boolean).join(' – '), b.dest, tyName(b.ctype), b.emp, b.pass, b.phone, tr(b.status === 'confirmed' ? 'bkOk' : 'bkNew'), [b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – ')]);
+    for (const c of tablePages(tr('bkWeekTitle', s, e), tr('tripsN', L.length), tr('bkCols'), rows, [40, 100, 110, 100, 0, 0, 0, 110, 140, 0, 120, 110, 170])) await addCanvas(out, c);
     for (let i = 0; i < L.length; i++) { setMsg('bkMsg', '', tr('pdfWorking', i + 1, L.length)); const F = await getForm({ hasForm: L[i].hasForm, id: L[i].id }); if (F) await addForm(out, F) }
     await savePdf(out, 'Week' + s + '.pdf'); setMsg('bkMsg', 'ok', tr('pdfDone'))
   } catch (err) { setMsg('bkMsg', 'err', tr('pdfFail', err.message || err)) } finally { btn.disabled = false }
@@ -674,7 +680,7 @@ function fillPick() {
 }
 $('pickBk').addEventListener('change', () => {
   const b = myBk.find(x => x.id === $('pickBk').value) || null; pickedBk = b; $('pickNote').textContent = b ? tr('pickNote') : '';
-  if (b) { $('req').value = b.bill || ''; if (b.date) $('date').value = b.date; $('ctype').value = String(b.ctype ?? 0); if (b.carNo) $('carNo').value = b.carNo; if (b.driver) $('driver').value = b.driver; if (b.dPhone) $('dPhone').value = b.dPhone; if (b.t1 && !$('t1').value) $('t1').value = b.t1; if (b.t2 && !$('t2').value) $('t2').value = b.t2;
+  if (b) { $('req').value = b.bill || ''; if (b.date) $('date').value = b.date; $('ctype').value = String(b.ctype ?? 0); if (b.carNo) $('carNo').value = b.carNo; if (b.driver) $('driver').value = b.driver; if (b.dPhone) $('dPhone').value = b.dPhone; if (b.from) $('fromPl').value = b.from; if (b.to) $('toPl').value = b.to; if (b.t1 && !$('t1').value) $('t1').value = b.t1; if (b.t2 && !$('t2').value) $('t2').value = b.t2;
     const pl = b.place || (b.dest ? matchPlace(b.dest) : null), i = pl ? P.dest.findIndex(d => d[0] === pl.c && d[1] === pl.n) : -1; if (i >= 0) { $('mode').value = 'day'; $('destBox').hidden = false; $('afterWrap').hidden = false; $('center').value = pl.c; if (!picked.includes(i)) picked = [...picked, i]; drawVillages() } }
   calc()
 });
