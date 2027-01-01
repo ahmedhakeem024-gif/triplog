@@ -18,7 +18,7 @@ export const DICT = {
     emailBad: 'يرجى إدخال بريد إلكتروني صحيح.', pwMissing: 'يرجى إدخال كلمة المرور.',
 
     tripH: 'بيانات المأمورية',
-    req: 'رقم طلب السيارة', reqPh: 'مثال: CR-1045', date: 'التاريخ', emp: 'اسم الموظف',
+    req: 'رقم طلب السيارة على السيستم (Bill)', reqPh: 'مثال: 7828', date: 'التاريخ', emp: 'اسم الموظف',
     prog: 'البرنامج / المشروع', pcode: 'كود البرنامج',
     carH: 'السيارة والسائق', ctype: 'نوع السيارة', ty0: 'ليموزين Sedan', ty1: 'ليموزين SUV', ty2: 'ميكروباص',
     carNo: 'رقم السيارة', driver: 'اسم السائق',
@@ -36,6 +36,11 @@ export const DICT = {
     rNote: 'يرجى إرسال هذا الملخص إلى السائق أو إلى مجموعة الشركة، إذ يُعتمد الرقم المرجعي في المطابقة الشهرية.',
     copied: 'تم النسخ.', copyFail: 'تعذّر النسخ، يرجى تحديد النص ونسخه يدوياً.',
 
+    formH: 'نموذج الموافقة على الطلب (اختياري)',
+    formNote: 'في حال توفر نموذج طلب السيارة المعتمد (بتوقيعات المدير المباشر والمسؤول الإداري)، يمكن تصويره بالهاتف أو رفعه بصيغة PDF. وإن لم يتوفر، يمكن حفظ المأمورية دونه، وسيتولى مسؤول المتابعة إرفاقه لاحقاً.',
+    formPick: 'إرفاق النموذج (صورة أو PDF)', formReady: 'تم تجهيز النموذج: {0}', formBig: 'حجم الملف كبير. يرجى تصوير النموذج بدلاً من رفع ملف PDF كبير.',
+    formBad: 'تعذّرت قراءة الملف. يرجى اختيار صورة أو ملف PDF.', needForm: 'يرجى إرفاق نموذج الموافقة على الطلب.',
+    thForm: 'نموذج الموافقة', viewForm: 'عرض النموذج', noForm: 'غير مرفق', formLoad: 'تعذّر فتح النموذج.', figNoForm: 'مأموريات بدون نموذج موافقة', attachForm: 'إرفاق نموذج', replaceForm: 'استبدال النموذج', formAttached: 'تم إرفاق النموذج بالمأمورية {0}.',
     costH: 'التكلفة المحتسبة', supBy: 'وفق أسعار: {0}',
     base: 'السعر الأساسي', extraH: 'ساعات إضافية ({0})', afterH: 'داخل أسوان بعد المأمورية ({0})',
     dur: 'المدة', hrs: '{0} ساعة',
@@ -65,7 +70,7 @@ export const DICT = {
 
     usersH: 'الحسابات المصرّح لها بالدخول',
     usersNote: 'بعد إضافة البريد الإلكتروني هنا، يُنشأ حساب الموظف من Firebase (Authentication ← Users ← Add user) بكلمة مرور مؤقتة، ثم تُرسل إليه بيانات الدخول ورابط التطبيق.',
-    name: 'الاسم', role: 'الصلاحية', roleEmp: 'موظف', roleAdm: 'مسؤول متابعة', add: 'إضافة',
+    name: 'الاسم', role: 'الصلاحية', roleEmp: 'موظف', roleAdm: 'مسؤول متابعة', roleView: 'مراجع (مشاهدة فقط)', add: 'إضافة',
     added: 'تمت إضافة {0}. يرجى إنشاء حسابه في Firebase بكلمة مرور مؤقتة، ثم إرسال رابط التطبيق وبيانات الدخول إليه.',
     addFail: 'تعذّرت الإضافة: {0}', del: 'حذف', confirm: 'اضغط مرة أخرى للتأكيد', delFail: 'تعذّر الحذف.', noUsers: 'لا توجد حسابات.',
 
@@ -74,7 +79,7 @@ export const DICT = {
     figCount: 'عدد المأموريات', figVat: 'شامل ضريبة القيمة المضافة 14%',
     sigEmp: 'الموظف', sigDrv: 'السائق', markRev: 'تأكيد المراجعة', unRev: 'إلغاء المراجعة',
     readFail: 'تعذّرت قراءة المأموريات.', actFail: 'تعذّر تنفيذ الإجراء: {0}', km: 'كم',
-    csvAll: ['التاريخ', 'الرقم المرجعي', 'رقم الطلب', 'الموظف', 'البريد الإلكتروني', 'البرنامج', 'كود البرنامج', 'نوع السيارة', 'رقم السيارة', 'السائق', 'البداية', 'النهاية', 'العداد (بداية)', 'العداد (نهاية)', 'المسافة (كم)', 'الوجهات', 'السعر الأساسي', 'الساعات الإضافية', 'داخل أسوان بعد المأمورية', 'الإجمالي', 'طريقة الاحتساب', 'الحالة', 'ملاحظات'],
+    csvAll: ['التاريخ', 'الرقم المرجعي', 'رقم الطلب', 'الموظف', 'البريد الإلكتروني', 'البرنامج', 'كود البرنامج', 'نوع السيارة', 'رقم السيارة', 'السائق', 'البداية', 'النهاية', 'العداد (بداية)', 'العداد (نهاية)', 'المسافة (كم)', 'الوجهات', 'السعر الأساسي', 'الساعات الإضافية', 'داخل أسوان بعد المأمورية', 'الإجمالي', 'طريقة الاحتساب', 'نموذج الموافقة', 'الحالة', 'ملاحظات'],
     stmtTitle: 'كشف مأموريات {0} – مؤسسة أم حبيبة – شهر {1}',
     csvCo: ['م', 'الرقم المرجعي', 'رقم الطلب', 'التاريخ', 'من', 'إلى', 'نوع السيارة', 'رقم السيارة', 'السائق', 'الوجهات', 'المسافة (كم)', 'طريقة الاحتساب', 'التكلفة (ج.م)'],
     stTot: 'الإجمالي غير شامل الضريبة', stVat: 'ضريبة القيمة المضافة 14%', stGrand: 'الإجمالي شامل الضريبة',
@@ -96,7 +101,7 @@ export const DICT = {
     pDest: 'أسعار الوجهات', thPlace: 'الوجهة', savePrices: 'حفظ الأسعار', resetPrices: 'تحميل أسعار العقد الأصلية',
     pricesOk: 'تم حفظ الأسعار وتطبيقها على جميع المستخدمين.', pricesFail: 'تعذّر حفظ الأسعار: {0}',
 
-    roleTag: ' (مسؤول متابعة)', sProg: 'البرنامج الافتراضي', sCode: 'كود البرنامج الافتراضي',
+    roleTag: ' (مسؤول متابعة)', viewTag: ' (مراجع – مشاهدة فقط)', sigTap: 'اضغط على التوقيع لتكبيره', sProg: 'البرنامج الافتراضي', sCode: 'كود البرنامج الافتراضي',
     saveSet: 'حفظ', saved: 'تم الحفظ.', logout: 'تسجيل الخروج',
     pwH: 'تغيير كلمة المرور', pwNew: 'كلمة المرور الجديدة', pwConf: 'تأكيد كلمة المرور', pwBtn: 'تغيير كلمة المرور',
     pwShort: 'يجب ألا تقل كلمة المرور عن 8 أحرف.', pwMismatch: 'كلمتا المرور غير متطابقتين.',
@@ -123,7 +128,7 @@ export const DICT = {
     emailBad: 'Please enter a valid email address.', pwMissing: 'Please enter your password.',
 
     tripH: 'Trip details',
-    req: 'Car request number', reqPh: 'e.g. CR-1045', date: 'Date', emp: 'Employee name',
+    req: 'Car request number in the system (Bill)', reqPh: 'e.g. 7828', date: 'Date', emp: 'Employee name',
     prog: 'Programme / project', pcode: 'Programme code',
     carH: 'Vehicle and driver', ctype: 'Vehicle type', ty0: 'Sedan', ty1: 'SUV', ty2: 'Microbus',
     carNo: 'Plate number', driver: 'Driver name',
@@ -141,6 +146,11 @@ export const DICT = {
     rNote: 'Share this summary with the driver or the company group; the reference number is used for the monthly reconciliation.',
     copied: 'Copied.', copyFail: 'Could not copy. Please select the text and copy it manually.',
 
+    formH: 'Request approval form (optional)',
+    formNote: 'If you have the approved car request form (signed by the direct manager and the admin officer), photograph it with your phone or upload it as a PDF. If not, you can still save the trip and the administrator will attach the form later.',
+    formPick: 'Attach the form (photo or PDF)', formReady: 'Form ready: {0}', formBig: 'The file is too large. Please photograph the form instead of uploading a large PDF.',
+    formBad: 'Could not read the file. Please choose a photo or a PDF.', needForm: 'Please attach the request approval form.',
+    thForm: 'Approval form', viewForm: 'View form', noForm: 'Not attached', formLoad: 'Could not open the form.', figNoForm: 'Trips without approval form', attachForm: 'Attach form', replaceForm: 'Replace form', formAttached: 'Form attached to trip {0}.',
     costH: 'Calculated cost', supBy: 'Based on rates of: {0}',
     base: 'Base rate', extraH: 'Extra hours ({0})', afterH: 'Within Aswan after the trip ({0})',
     dur: 'Duration', hrs: '{0} h',
@@ -170,7 +180,7 @@ export const DICT = {
 
     usersH: 'Authorised accounts',
     usersNote: 'After adding the email here, create the employee’s account in Firebase (Authentication → Users → Add user) with a temporary password, then send them the sign-in details and the app link.',
-    name: 'Name', role: 'Role', roleEmp: 'Employee', roleAdm: 'Administrator', add: 'Add',
+    name: 'Name', role: 'Role', roleEmp: 'Employee', roleAdm: 'Administrator', roleView: 'Reviewer (view only)', add: 'Add',
     added: '{0} added. Create their Firebase account with a temporary password, then send them the app link and sign-in details.',
     addFail: 'Could not add: {0}', del: 'Delete', confirm: 'Tap again to confirm', delFail: 'Could not delete.', noUsers: 'No accounts.',
 
@@ -179,7 +189,7 @@ export const DICT = {
     figCount: 'Number of trips', figVat: 'Incl. 14% VAT',
     sigEmp: 'Employee', sigDrv: 'Driver', markRev: 'Mark as reviewed', unRev: 'Undo review',
     readFail: 'Could not load trips.', actFail: 'Action failed: {0}', km: 'km',
-    csvAll: ['Date', 'Reference', 'Request no.', 'Employee', 'Email', 'Programme', 'Programme code', 'Vehicle type', 'Plate no.', 'Driver', 'Start', 'End', 'Odometer start', 'Odometer end', 'Distance (km)', 'Destinations', 'Base rate', 'Extra hours', 'Within Aswan after trip', 'Total', 'Calculation', 'Status', 'Notes'],
+    csvAll: ['Date', 'Reference', 'Request no.', 'Employee', 'Email', 'Programme', 'Programme code', 'Vehicle type', 'Plate no.', 'Driver', 'Start', 'End', 'Odometer start', 'Odometer end', 'Distance (km)', 'Destinations', 'Base rate', 'Extra hours', 'Within Aswan after trip', 'Total', 'Calculation', 'Approval form', 'Status', 'Notes'],
     stmtTitle: '{0} – trip statement – Om Habibeh Foundation – {1}',
     csvCo: ['#', 'Reference', 'Request no.', 'Date', 'From', 'To', 'Vehicle type', 'Plate no.', 'Driver', 'Destinations', 'Distance (km)', 'Calculation', 'Cost (EGP)'],
     stTot: 'Total excl. VAT', stVat: 'VAT 14%', stGrand: 'Total incl. VAT',
@@ -201,7 +211,7 @@ export const DICT = {
     pDest: 'Destination rates', thPlace: 'Destination', savePrices: 'Save rates', resetPrices: 'Load original contract rates',
     pricesOk: 'Rates saved and applied to all users.', pricesFail: 'Could not save rates: {0}',
 
-    roleTag: ' (Administrator)', sProg: 'Default programme', sCode: 'Default programme code',
+    roleTag: ' (Administrator)', viewTag: ' (Reviewer – view only)', sigTap: 'Tap a signature to enlarge it', sProg: 'Default programme', sCode: 'Default programme code',
     saveSet: 'Save', saved: 'Saved.', logout: 'Sign out',
     pwH: 'Change password', pwNew: 'New password', pwConf: 'Confirm password', pwBtn: 'Change password',
     pwShort: 'The password must be at least 8 characters.', pwMismatch: 'The passwords do not match.',

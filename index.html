@@ -52,7 +52,8 @@ th,td{padding:9px;border-bottom:1px solid var(--ln);text-align:start;vertical-al
 th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowrap}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
 .tag.ok{color:var(--ok)}.tag.warn{color:var(--warn)}.tag.bad{color:var(--acc)}
-.sigimg{height:32px;background:#fff;border-radius:4px;display:block}
+.sigimg{height:60px;max-width:150px;background:#fff;border:1px solid var(--ln);border-radius:4px;display:block;cursor:zoom-in;margin-bottom:6px}
+#sigView{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:9;padding:16px;cursor:zoom-out}#sigView img{max-width:min(92vw,560px);width:100%;background:#fff;border-radius:8px}#sigView p{color:#fff;margin:0;font-weight:700}
 .lk{background:none;border:0;color:var(--acc);cursor:pointer;padding:6px;min-height:36px;font-size:14px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
 </style>
@@ -113,6 +114,10 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <p class="note" id="picked"></p>
 <label class="row" style="color:var(--ink)"><input id="sameArea" type="checkbox" style="width:22px;min-height:22px"> <span data-tx="sameArea"></span></label>
 </div>
+<p class="sub" data-tx="formH"></p>
+<p class="note" style="margin-top:0" data-tx="formNote"></p>
+<label><span data-tx="formPick"></span><input id="formFile" type="file" accept="image/*,application/pdf"></label>
+<p class="note" id="formInfo"></p>
 <label style="margin-top:12px"><span data-tx="notes"></span><textarea id="notes" rows="2"></textarea></label>
 <p class="sub" data-tx="esigH"></p>
 <canvas class="sig" id="esig"></canvas>
@@ -151,10 +156,10 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 </section>
 
 <section id="t-admin" hidden>
-<div class="pan" style="margin-bottom:14px">
+<div class="pan" id="usersPanel" style="margin-bottom:14px">
 <h2 data-tx="usersH"></h2>
 <p class="note" style="margin-top:0" data-tx="usersNote"></p>
-<div class="f"><label><span data-tx="email"></span><input id="uEmail" type="email" inputmode="email" dir="ltr"></label><label><span data-tx="name"></span><input id="uName"></label><label><span data-tx="role"></span><select id="uRole"><option value="employee" data-tx="roleEmp"></option><option value="admin" data-tx="roleAdm"></option></select></label></div>
+<div class="f"><label><span data-tx="email"></span><input id="uEmail" type="email" inputmode="email" dir="ltr"></label><label><span data-tx="name"></span><input id="uName"></label><label><span data-tx="role"></span><select id="uRole"><option value="employee" data-tx="roleEmp"></option><option value="viewer" data-tx="roleView"></option><option value="admin" data-tx="roleAdm"></option></select></label></div>
 <div class="row" style="margin-top:10px"><button class="btn" id="uAdd" type="button" data-tx="add"></button></div>
 <p class="msg" id="uMsg"></p>
 <div class="scroll"><table class="stack" id="uTable"><thead><tr><th data-tx="email"></th><th data-tx="name"></th><th data-tx="role"></th><th></th></tr></thead><tbody></tbody></table></div>
@@ -166,7 +171,8 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <button class="btn" id="expCo" type="button" data-tx="expCo"></button>
 </div>
 <div class="figs" id="aFigs"></div>
-<div class="scroll"><table class="stack" id="aTable"><thead><tr><th data-tx="thDate"></th><th data-tx="thRef"></th><th data-tx="thEmp"></th><th data-tx="thCar"></th><th data-tx="thPl"></th><th data-tx="thTime"></th><th data-tx="thCost"></th><th data-tx="thSigs"></th><th data-tx="thSt"></th><th></th></tr></thead><tbody></tbody></table></div>
+<p class="note" style="margin-top:0" data-tx="sigTap"></p>
+<div class="scroll"><table class="stack" id="aTable"><thead><tr><th data-tx="thDate"></th><th data-tx="thRef"></th><th data-tx="thEmp"></th><th data-tx="thCar"></th><th data-tx="thPl"></th><th data-tx="thTime"></th><th data-tx="thCost"></th><th data-tx="thSigs"></th><th data-tx="thForm"></th><th data-tx="thSt"></th><th></th></tr></thead><tbody></tbody></table></div>
 <p class="msg" id="aMsg"></p>
 
 <div class="pan" style="margin-top:18px">
@@ -185,7 +191,7 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <div class="scroll"><table class="stack" id="recTable"><thead><tr><th data-tx="thSt"></th><th data-tx="thReqNo"></th><th data-tx="thReqDate"></th><th data-tx="thLogDate"></th><th data-tx="thEmp"></th><th data-tx="thReqPl"></th><th data-tx="thLogPl"></th><th data-tx="thCost"></th></tr></thead><tbody></tbody></table></div>
 </div>
 
-<div class="pan" style="margin-top:18px">
+<div class="pan" id="pricesPanel" style="margin-top:18px">
 <h2 data-tx="pricesH"></h2>
 <p class="note" id="priceNote" style="margin-top:0" data-tx="priceNote"></p>
 <div class="f" style="margin-bottom:10px"><label><span data-tx="pSup"></span><input id="pSup"></label><label><span data-tx="pX0"></span><input id="pX0" type="number"></label><label><span data-tx="pX1"></span><input id="pX1" type="number"></label><label><span data-tx="pX2"></span><input id="pX2" type="number"></label></div>
@@ -218,6 +224,8 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 </section>
 </div></main>
 
+<input id="adminForm" type="file" accept="image/*,application/pdf" hidden>
+<div id="sigView" hidden><p id="sigCap"></p><img id="sigBig" alt=""></div>
 <script src="xlsx.full.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>

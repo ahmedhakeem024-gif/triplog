@@ -26,7 +26,7 @@ function applyLang() {
   document.querySelectorAll('[data-ph]').forEach(e => e.placeholder = tr(e.dataset.ph));
   $('langBtn').textContent = tr('langBtn'); document.title = tr('title');
   ['lMsg', 'msg', 'myMsg', 'uMsg', 'aMsg', 'recMsg', 'priceMsg', 'setMsg', 'pwMsg'].forEach(i => { $(i).textContent = ''; $(i).className = 'msg' });
-  if (ME) $('who').textContent = ME.name + ' – ' + ME.email + (ROLE === 'admin' ? tr('roleTag') : '');
+  if (ME) $('who').textContent = whoLine();
   fillCenters(); drawPrices(); calc(); drawMine(); drawUsers(); drawAdmin(); drawRec(); fillMapOpts();
   if (!$('receipt').hidden && lastReceipt) showReceipt(lastReceipt);
 }
@@ -62,26 +62,26 @@ onAuthStateChanged(auth, async user => {
   try {
     const a = await getDoc(doc(db, 'allowed', email));
     if (!a.exists()) { await signOut(auth); showLogin(true); setMsg('lMsg', 'err', tr('notAllowed', email)); return }
-    ME = { email, name: a.data().name || email }; ROLE = a.data().role === 'admin' ? 'admin' : 'employee';
+    ME = { email, name: a.data().name || email }; ROLE = ['admin', 'viewer'].includes(a.data().role) ? a.data().role : 'employee';
   } catch (e) { showLogin(true); setMsg('lMsg', 'err', tr('verifyFail')); return }
   showLogin(false); start();
 });
 function showLogin(on) { $('t-login').hidden = !on; $('nav').hidden = on; if (on) document.querySelectorAll('main section:not(#t-login)').forEach(s => s.hidden = true); else show('new') }
 
 function start() {
-  $('adminTab').hidden = ROLE !== 'admin';
+  const canView = ROLE === 'admin' || ROLE === 'viewer';
+  $('adminTab').hidden = !canView; $('usersPanel').hidden = ROLE !== 'admin'; $('pricesPanel').hidden = ROLE !== 'admin';
   $('emp').value = ME.name; $('prog').value = $('prog').value || S.prog || ''; $('pcode').value = $('pcode').value || S.code || '';
-  $('who').textContent = ME.name + ' – ' + ME.email + (ROLE === 'admin' ? tr('roleTag') : '');
+  $('who').textContent = whoLine();
   unsub.push(onSnapshot(doc(db, 'config', 'prices'), s => { if (s.exists()) { const Q = fromDoc(s.data()); if (Q.dest.length) P = Q } fillCenters(); drawPrices(); calc(); drawAdmin() }, () => { }));
   unsub.push(onSnapshot(query(collection(db, 'trips'), where('email', '==', ME.email)), s => { mine = s.docs.map(d => ({ id: d.id, ...d.data() })); drawMine() }, () => { }));
-  if (ROLE === 'admin') {
-    unsub.push(onSnapshot(collection(db, 'allowed'), s => { users = s.docs.map(d => ({ id: d.id, ...d.data() })); drawUsers() }, () => { }));
-    subMonth();
-  }
+  if (ROLE === 'admin') unsub.push(onSnapshot(collection(db, 'allowed'), s => { users = s.docs.map(d => ({ id: d.id, ...d.data() })); drawUsers() }, () => { }));
+  if (canView) subMonth();
 }
 let monthUnsub = null;
 function subMonth() { if (monthUnsub) monthUnsub(); monthUnsub = onSnapshot(query(collection(db, 'trips'), where('month', '==', $('aMonth').value)), s => { pool = s.docs.map(d => ({ id: d.id, ...d.data() })); drawAdmin() }, () => setMsg('aMsg', 'err', tr('readFail'))); unsub.push(() => monthUnsub && monthUnsub()) }
 
+const whoLine = () => ME.name + ' – ' + ME.email + (ROLE === 'admin' ? tr('roleTag') : ROLE === 'viewer' ? tr('viewTag') : '');
 /* ---------- tabs & settings ---------- */
 function show(t) { document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); document.querySelectorAll('main section').forEach(s => s.hidden = s.id !== 't-' + t); if (t === 'set') { $('sProg').value = S.prog || ''; $('sCode').value = S.code || '' } }
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
@@ -105,7 +105,7 @@ function pad(id) {
   cv.addEventListener('pointermove', e => { if (!o.drawing) return; const [x, y] = pt(e); cx.lineTo(x, y); cx.stroke(); o.inked = true });
   addEventListener('pointerup', () => o.drawing = false);
   o.clear = () => { cx.clearRect(0, 0, cv.width, cv.height); o.inked = false };
-  o.data = () => { const w = 220, h = Math.round(220 * cv.height / cv.width), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(cv, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.55) };
+  o.data = () => { const w = 420, h = Math.round(220 * cv.height / cv.width), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(cv, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.6) };
   return o
 }
 const dPad = pad('sig'), ePad = pad('esig');
@@ -142,6 +142,30 @@ function calc() {
 }
 document.querySelectorAll('#tripForm input,#tripForm select').forEach(e => e.addEventListener('input', calc));
 
+/* ---------- approval form attachment ---------- */
+// Kept in its own Firestore document (forms/{ref}) so trip lists stay light; photos are shrunk before upload.
+let FORM = null;
+const readURL = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f) });
+async function shrink(f) {
+  const url = await readURL(f), im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = url });
+  let w = im.naturalWidth, h = im.naturalHeight; const k = Math.min(1, 1600 / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+  let q = 0.72, out = c.toDataURL('image/jpeg', q); while (out.length > 900000 && q > 0.35) { q -= 0.1; out = c.toDataURL('image/jpeg', q) } return out
+}
+// returns { data, name, type } or throws 'big' / 'bad'
+async function prepForm(f) {
+  let data;
+  try { if (f.type === 'application/pdf') { if (f.size > 680000) throw 'big'; data = await readURL(f) } else data = await shrink(f) }
+  catch (e) { throw e === 'big' ? 'big' : 'bad' }
+  if (data.length > 950000) throw 'big';
+  return { data, name: f.name, type: f.type === 'application/pdf' ? 'pdf' : 'img' }
+}
+$('formFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; FORM = null; $('formInfo').textContent = ''; if (!f) return;
+  try { FORM = await prepForm(f); $('formInfo').textContent = tr('formReady', f.name); setMsg('msg', '', '') }
+  catch (x) { e.target.value = ''; setMsg('msg', 'err', tr(x === 'big' ? 'formBig' : 'formBad')) }
+});
+
 /* ---------- save trip ---------- */
 $('tripForm').addEventListener('submit', async e => {
   e.preventDefault(); const t = formTrip(); const err = s => setMsg('msg', 'err', s);
@@ -151,15 +175,16 @@ $('tripForm').addEventListener('submit', async e => {
   if (!ePad.inked) return err(tr('needEsig'));
   if (!dPad.inked) return err(tr('needSig'));
   const c = compute(t), ref = 'TR-' + t.date.slice(2).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
-  const trip = { ...t, ref, month: t.date.slice(0, 7), email: ME.email, cost: Math.round(c.total), why: c.why, esig: ePad.data(), sig: dPad.data(), created: Date.now(), status: 'new' };
+  const trip = { ...t, ref, month: t.date.slice(0, 7), email: ME.email, cost: Math.round(c.total), why: c.why, esig: ePad.data(), sig: dPad.data(), created: Date.now(), status: 'new', hasForm: !!FORM };
   $('save').disabled = true;
-  const w = setDoc(doc(db, 'trips', ref), trip);
+  // both writes are issued at once so that, offline, both are queued on the device
+  const w = Promise.all([...(FORM ? [setDoc(doc(db, 'forms', ref), { ...FORM, email: ME.email, ref })] : []), setDoc(doc(db, 'trips', ref), trip)]);
   const res = await Promise.race([w.then(() => 'ok', e => e), new Promise(r => setTimeout(() => r('queued'), 5000))]);
   $('save').disabled = false;
   if (res !== 'ok' && res !== 'queued') return err(tr('saveFail', res.code || res.message || res));
   setMsg('msg', 'ok', res === 'ok' ? tr('savedOk') : tr('savedQ'));
   showReceipt(trip);
-  ['req', 'carNo', 'driver', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); calc();
+  ['req', 'carNo', 'driver', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); FORM = null; $('formFile').value = ''; $('formInfo').textContent = ''; calc();
 });
 
 /* ---------- receipt ---------- */
@@ -184,7 +209,7 @@ $('myTable').addEventListener('click', e => { const b = e.target.closest('button
 /* ---------- admin: users ---------- */
 function drawUsers() {
   if (!ME) return;
-  $('uTable').tBodies[0].innerHTML = users.sort((a, b) => a.id.localeCompare(b.id)).map(u => `<tr><td><span dir="ltr">${esc(u.id)}</span></td><td>${esc(u.name)}</td><td>${esc(tr(u.role === 'admin' ? 'roleAdm' : 'roleEmp'))}</td><td>${u.id === ME.email ? '' : `<button class="lk" data-u="${esc(u.id)}">${esc(tr('del'))}</button>`}</td></tr>`).join('') || `<tr><td colspan="4">${esc(tr('noUsers'))}</td></tr>`;
+  $('uTable').tBodies[0].innerHTML = users.sort((a, b) => a.id.localeCompare(b.id)).map(u => `<tr><td><span dir="ltr">${esc(u.id)}</span></td><td>${esc(u.name)}</td><td>${esc(tr(u.role === 'admin' ? 'roleAdm' : u.role === 'viewer' ? 'roleView' : 'roleEmp'))}</td><td>${u.id === ME.email ? '' : `<button class="lk" data-u="${esc(u.id)}">${esc(tr('del'))}</button>`}</td></tr>`).join('') || `<tr><td colspan="4">${esc(tr('noUsers'))}</td></tr>`;
   labelCells($('uTable'))
 }
 $('uAdd').addEventListener('click', async () => {
@@ -199,14 +224,33 @@ $('uTable').addEventListener('click', async e => { const b = e.target.closest('b
 /* ---------- admin: trips ---------- */
 const adminTrips = () => { const q = $('aq').value.trim(); return pool.filter(t => !q || [t.req, t.ref, t.emp, t.driver, t.carNo, placesTxt(t)].join(' ').includes(q)).map(t => ({ ...t, calc: compute(t) })).sort((a, b) => (a.date + a.t1).localeCompare(b.date + b.t1)) };
 function drawAdmin() {
-  if (ROLE !== 'admin') return;
+  if (ROLE !== 'admin' && ROLE !== 'viewer') return;
   const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), byT = [0, 1, 2].map(i => L.filter(t => +t.ctype === i).reduce((s, t) => s + t.calc.total, 0));
-  $('aFigs').innerHTML = [[tr('figCount'), L.length], [tr('figTot'), money(tot)], [tr('figVat'), money(tot * 1.14)], [tyName(0), fmt(byT[0])], [tyName(1), fmt(byT[1])], [tyName(2), fmt(byT[2])]].map(fig).join('');
-  const img = (s, l) => typeof s === 'string' && s.startsWith('data:image/') ? '<span class="note">' + esc(l) + '</span><img class="sigimg" alt="" src="' + esc(s) + '">' : '';
-  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span></td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp'))}${img(t.sig, tr('sigDrv'))}</td><td>${stTag(t)}</td><td><button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button></td></tr>`).join('') || `<tr><td colspan="10">${esc(tr('noTrips'))}</td></tr>`;
+  $('aFigs').innerHTML = [[tr('figCount'), L.length], [tr('figTot'), money(tot)], [tr('figVat'), money(tot * 1.14)], [tr('figNoForm'), L.filter(t => !t.hasForm).length], [tyName(0), fmt(byT[0])], [tyName(1), fmt(byT[1])], [tyName(2), fmt(byT[2])]].map(fig).join('');
+  const img = (s, l, t) => typeof s === 'string' && s.startsWith('data:image/') ? '<span class="note">' + esc(l) + '</span><img class="sigimg" alt="' + esc(l) + '" data-cap="' + esc(l + ' – ' + t.ref + (t.req ? ' / ' + t.req : '')) + '" src="' + esc(s) + '">' : '';
+  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span></td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `<button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
   labelCells($('aTable'))
 }
-$('aMonth').addEventListener('input', () => { if (ROLE === 'admin') subMonth() }); $('aq').addEventListener('input', drawAdmin);
+$('aTable').addEventListener('click', e => { const im = e.target.closest('img.sigimg'); if (!im) return; $('sigBig').src = im.src; $('sigCap').textContent = im.dataset.cap || ''; $('sigView').hidden = false });
+$('sigView').addEventListener('click', () => $('sigView').hidden = true);
+let attachFor = null;
+$('aTable').addEventListener('click', e => { const b = e.target.closest('button[data-attach]'); if (!b) return; attachFor = b.dataset.attach; $('adminForm').value = ''; $('adminForm').click() });
+$('adminForm').addEventListener('change', async e => {
+  const f = e.target.files[0], t = pool.find(x => x.id === attachFor); if (!f || !t) return;
+  let F; try { F = await prepForm(f) } catch (x) { return setMsg('aMsg', 'err', tr(x === 'big' ? 'formBig' : 'formBad')) }
+  try { await setDoc(doc(db, 'forms', t.id), { ...F, email: t.email, ref: t.ref, addedBy: ME.email }); await updateDoc(doc(db, 'trips', t.id), { hasForm: true }); setMsg('aMsg', 'ok', tr('formAttached', t.ref)) }
+  catch (err) { setMsg('aMsg', 'err', tr('actFail', err.code || err.message)) }
+});
+$('aTable').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-form]'); if (!b) return; const w = window.open('', '_blank');
+  try {
+    const s = await getDoc(doc(db, 'forms', b.dataset.form)); if (!s.exists()) throw 0; const F = s.data();
+    const blob = await (await fetch(F.data)).blob(), u = URL.createObjectURL(blob);
+    if (w) w.location.href = u; else location.href = u;
+  } catch { if (w) w.close(); setMsg('aMsg', 'err', tr('formLoad')) }
+});
+addEventListener('keydown', e => { if (e.key === 'Escape') $('sigView').hidden = true });
+$('aMonth').addEventListener('input', () => { if (ROLE === 'admin' || ROLE === 'viewer') subMonth() }); $('aq').addEventListener('input', drawAdmin);
 let delArm = null;
 $('aTable').addEventListener('click', async e => {
   const r = e.target.closest('button[data-rev]'), d = e.target.closest('button[data-del]');
@@ -217,7 +261,7 @@ $('aTable').addEventListener('click', async e => {
 });
 function download(name, text, type) { const b = new Blob([text], { type }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 1500) }
 function csv(rows) { return '\ufeff' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v }).join(',')).join('\n') }
-$('expAll').addEventListener('click', () => { const L = adminTrips(); download('TripLog' + $('aMonth').value + '.csv', csv([tr('csvAll'), ...L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.t1, t.t2, t.o1, t.o2, t.o1 && t.o2 ? +t.o2 - +t.o1 : '', placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes])]), 'text/csv') });
+$('expAll').addEventListener('click', () => { const L = adminTrips(); download('TripLog' + $('aMonth').value + '.csv', csv([tr('csvAll'), ...L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.t1, t.t2, t.o1, t.o2, t.o1 && t.o2 ? +t.o2 - +t.o1 : '', placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, t.hasForm ? '✓' : tr('noForm'), tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes])]), 'text/csv') });
 $('expCo').addEventListener('click', () => {
   const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), mo = $('aMonth').value, E = Array(11).fill('');
   const rows = [[tr('stmtTitle', P.supplier || '', mo)], [], tr('csvCo')];
@@ -228,7 +272,7 @@ $('expCo').addEventListener('click', () => {
 
 /* ---------- reconciliation ---------- */
 const norm = s => String(s ?? '').trim().toLowerCase().replace(/[\s\-_/]+/g, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-const nName = s => String(s ?? '').trim().toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ');
+const nName = s => String(s ?? '').trim().toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\s.\-_]+/g, '');
 const ST = { ok: 'ok', name: 'warn', date: 'bad', noTrip: 'bad', noReq: 'bad' };
 function toDate(v) {
   if (v instanceof Date) return ymd(v); if (typeof v === 'number' && v > 20000) { const d = new Date(Math.round((v - 25569) * 864e5)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0') }
@@ -238,8 +282,10 @@ let rawHead = [];
 function fillMapOpts() {
   if (!rawHead.length) return;
   recHead = rawHead.map((h, i) => h || tr('colN', i + 1));
-  const opts = (sel, re, opt) => { const keep = $(sel).value; $(sel).innerHTML = (opt ? `<option value="-1">${esc(tr('none'))}</option>` : '') + recHead.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join(''); const g = recHead.findIndex(h => re.test(h)); $(sel).value = keep !== '' && [...$(sel).options].some(o => o.value === keep) ? keep : g >= 0 ? g : (opt ? -1 : 0) };
-  opts('mReq', /رقم|طلب|request|req|no|id/i); opts('mDate', /تاريخ|date|يوم/i); opts('mEmp', /موظف|اسم|name|employee|requester/i); opts('mPlace', /مكان|جهة|وجهة|destination|place/i, true)
+  // guesses are tried in order, so the OHF car-request system's own headers (Bill, Visit Date, Employee, Direction) win
+  const guess = res => { for (const re of res) { const g = recHead.findIndex(h => re.test(h)); if (g >= 0) return g } return -1 };
+  const opts = (sel, res, opt) => { const keep = $(sel).value; $(sel).innerHTML = (opt ? `<option value="-1">${esc(tr('none'))}</option>` : '') + recHead.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join(''); const g = guess(res); $(sel).value = keep !== '' && [...$(sel).options].some(o => o.value === keep) ? keep : g >= 0 ? g : (opt ? -1 : 0) };
+  opts('mReq', [/^bill$/i, /bill/i, /رقم الطلب|رقم طلب/, /request/i, /^req/i]); opts('mDate', [/visit\s*date/i, /تاريخ الزيارة|تاريخ المأمورية/, /^date$/i, /تاريخ/, /date/i]); opts('mEmp', [/^employee$/i, /employee/i, /موظف/, /requester/i, /name/i, /اسم/]); opts('mPlace', [/^direction$/i, /direction/i, /وجهة|جهة/, /end\s*place/i, /destination|place/i, /مكان/], true)
 }
 $('recFile').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
