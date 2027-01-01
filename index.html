@@ -53,7 +53,8 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
 .tag.ok{color:var(--ok)}.tag.warn{color:var(--warn)}.tag.bad{color:var(--acc)}
 .sigimg{height:60px;max-width:150px;background:#fff;border:1px solid var(--ln);border-radius:4px;display:block;cursor:zoom-in;margin-bottom:6px}
-#cmp{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:8;overflow:auto;padding:16px}.cmpbox{background:var(--pan);color:var(--ink);max-width:1150px;margin:0 auto;border-radius:10px;padding:16px}.cmpgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}@media(max-width:860px){.cmpgrid{grid-template-columns:minmax(0,1fr)}}.cmpform img{width:100%;border:1px solid var(--ln);border-radius:6px;background:#fff;display:block}.cmpform iframe{width:100%;height:75vh;border:1px solid var(--ln);border-radius:6px;background:#fff}
+#cmp,.ovl{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:8;overflow:auto;padding:16px}.cmpbox{background:var(--pan);color:var(--ink);max-width:1150px;margin:0 auto;border-radius:10px;padding:16px}.cmpgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}@media(max-width:860px){.cmpgrid{grid-template-columns:minmax(0,1fr)}}.ocrt{width:100%;margin-top:6px}.ocrt td,.ocrt th{padding:6px;font-size:13px}
+.cmpform img{width:100%;border:1px solid var(--ln);border-radius:6px;background:#fff;display:block}.cmpform iframe{width:100%;height:75vh;border:1px solid var(--ln);border-radius:6px;background:#fff}
 #sigView{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:9;padding:16px;cursor:zoom-out}#sigView img{max-width:min(92vw,560px);width:100%;background:#fff;border-radius:8px}#sigView p{color:#fff;margin:0;font-weight:700}
 .lk{background:none;border:0;color:var(--acc);cursor:pointer;padding:6px;min-height:36px;font-size:14px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
@@ -62,7 +63,7 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <body>
 <header><div class="wrap">
 <div class="top"><div><h1 data-tx="title"></h1><p data-tx="subtitle"></p></div><button class="lang" id="langBtn" type="button"></button></div>
-<nav role="tablist" id="nav" hidden><button data-t="new" aria-selected="true" data-tx="navNew"></button><button data-t="mine" data-tx="navMine"></button><button data-t="admin" id="adminTab" hidden data-tx="navAdmin"></button><button data-t="set" data-tx="navSet"></button></nav>
+<nav role="tablist" id="nav" hidden><button data-t="new" id="newTab" aria-selected="true" data-tx="navNew"></button><button data-t="mine" id="mineTab" data-tx="navMine"></button><button data-t="book" id="bookTab" hidden data-tx="navBook"></button><button data-t="admin" id="adminTab" hidden data-tx="navAdmin"></button><button data-t="set" data-tx="navSet"></button></nav>
 </div></header>
 <main><div class="wrap">
 
@@ -83,6 +84,7 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <div class="grid">
 <form class="pan" id="tripForm" autocomplete="off">
 <h2 data-tx="tripH"></h2>
+<div id="pickBox" class="f" style="margin-bottom:12px;grid-template-columns:minmax(0,1fr)" hidden><label><span data-tx="pickBk"></span><select id="pickBk"></select></label><p class="note" id="pickNote" style="margin:0"></p></div>
 <div class="f">
 <label><span data-tx="req"></span><input id="req" required data-ph="reqPh"></label>
 <label><span data-tx="date"></span><input id="date" type="date" required></label>
@@ -157,11 +159,29 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <p class="msg" id="myMsg"></p>
 </section>
 
+<section id="t-book" hidden>
+<div class="bar">
+<button class="btn alt" id="wkPrev" type="button">‹</button>
+<label><span data-tx="wkStart"></span><input id="wkDate" type="date"></label>
+<button class="btn alt" id="wkNext" type="button">›</button>
+<p id="wkRange" style="margin:0 0 10px;font-weight:700"></p>
+</div>
+<div class="pan" id="bkUpPanel" style="margin-bottom:14px">
+<h2 data-tx="bkUpH"></h2>
+<p class="note" style="margin-top:0" data-tx="bkUpNote"></p>
+<div class="row"><label style="flex:1"><span data-tx="bkFiles"></span><input id="bkFiles" type="file" accept="image/*,application/pdf" multiple></label></div>
+<p class="msg" id="bkUpMsg"></p>
+</div>
+<div class="row" style="margin-bottom:12px"><button class="btn" id="bkPdf" type="button" data-tx="bkPdf"></button><button class="btn alt" id="bkAdd" type="button" data-tx="bkAdd"></button></div>
+<div class="figs" id="bkFigs"></div>
+<div class="scroll"><table class="stack" id="bkTable"><thead><tr><th data-tx="thDate"></th><th data-tx="fBill"></th><th data-tx="thEmp"></th><th data-tx="fTime"></th><th data-tx="ctype"></th><th data-tx="bkDest"></th><th data-tx="bkCo"></th><th data-tx="bkTrip"></th><th></th></tr></thead><tbody></tbody></table></div>
+<p class="msg" id="bkMsg"></p>
+</section>
 <section id="t-admin" hidden>
 <div class="pan" id="usersPanel" style="margin-bottom:14px">
 <h2 data-tx="usersH"></h2>
 <p class="note" style="margin-top:0" data-tx="usersNote"></p>
-<div class="f"><label><span data-tx="email"></span><input id="uEmail" type="email" inputmode="email" dir="ltr"></label><label><span data-tx="name"></span><input id="uName"></label><label><span data-tx="role"></span><select id="uRole"><option value="employee" data-tx="roleEmp"></option><option value="viewer" data-tx="roleView"></option><option value="admin" data-tx="roleAdm"></option></select></label></div>
+<div class="f"><label><span data-tx="email"></span><input id="uEmail" type="email" inputmode="email" dir="ltr"></label><label><span data-tx="name"></span><input id="uName"></label><label><span data-tx="role"></span><select id="uRole"><option value="employee" data-tx="roleEmp"></option><option value="viewer" data-tx="roleView"></option><option value="company" data-tx="roleCo"></option><option value="admin" data-tx="roleAdm"></option></select></label></div>
 <div class="row" style="margin-top:10px"><button class="btn" id="uAdd" type="button" data-tx="add"></button></div>
 <p class="msg" id="uMsg"></p>
 <div class="scroll"><table class="stack" id="uTable"><thead><tr><th data-tx="email"></th><th data-tx="name"></th><th data-tx="role"></th><th></th></tr></thead><tbody></tbody></table></div>
@@ -172,6 +192,7 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <button class="btn alt" id="expAll" type="button" data-tx="expAll"></button>
 <button class="btn" id="expCo" type="button" data-tx="expCo"></button>
 <button class="btn alt" id="pdfMonth" type="button" data-tx="pdfMonth"></button>
+<button class="btn alt" id="ocrAll" type="button" data-tx="ocrAll"></button>
 </div>
 <div class="figs" id="aFigs"></div>
 <p class="note" style="margin-top:0" data-tx="sigTap"></p>
@@ -212,10 +233,34 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 </div></main>
 
 <input id="adminForm" type="file" accept="image/*,application/pdf" hidden>
+<div id="bkEdit" class="ovl" hidden><div class="cmpbox" style="max-width:760px">
+<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 id="bkEditH" style="font-size:20px"></h2><button class="btn alt" id="bkClose" type="button" data-tx="close"></button></div>
+<div class="f" id="bkAdminF">
+<label><span data-tx="fBill"></span><input id="bBill" inputmode="numeric"></label>
+<label><span data-tx="date"></span><input id="bDate" type="date"></label>
+<label><span data-tx="t1"></span><input id="bT1" type="time"></label>
+<label><span data-tx="t2"></span><input id="bT2" type="time"></label>
+<label><span data-tx="ctype"></span><select id="bType"><option value="0" data-tx="ty0"></option><option value="1" data-tx="ty1"></option><option value="2" data-tx="ty2"></option></select></label>
+<label><span data-tx="emp"></span><select id="bEmp"></select></label>
+<label><span data-tx="bkDest"></span><input id="bDest"></label>
+<label><span data-tx="bkPass"></span><input id="bPass"></label>
+<label><span data-tx="bkPhone"></span><input id="bPhone" dir="ltr" inputmode="tel"></label>
+</div>
+<div class="f" id="bkCoF" style="margin-top:12px">
+<label><span data-tx="driver"></span><input id="bDrv"></label>
+<label><span data-tx="dPhone"></span><input id="bDPh" dir="ltr" inputmode="tel"></label>
+<label><span data-tx="carNo"></span><input id="bCar"></label>
+<label><span data-tx="bkCoNote"></span><input id="bCoNote"></label>
+</div>
+<div class="row" style="margin-top:14px"><button class="btn" id="bkSave" type="button" data-tx="saveSet"></button><button class="btn alt" id="bkConfirm" type="button" data-tx="bkConfirm"></button><button class="lk" id="bkDel" type="button" data-tx="del"></button></div>
+<p class="msg" id="bkEditMsg"></p>
+</div></div>
 <div id="cmp" hidden><div class="cmpbox">
 <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 data-tx="cmpH" style="font-size:20px"></h2><button class="btn alt" id="cmpClose" type="button" data-tx="close"></button></div>
 <div class="cmpgrid"><div><div id="cmpForm" class="cmpform"></div><a class="lk" id="cmpOpen" target="_blank" rel="noopener" data-tx="openNew"></a></div>
-<div><div class="kv" id="cmpFacts"></div><p class="note" data-tx="cmpHint"></p>
+<div><div class="kv" id="cmpFacts"></div>
+<div id="ocrBox" style="margin:12px 0;padding:10px;border:1px solid var(--ln);border-radius:8px"><div class="row" style="justify-content:space-between"><b data-tx="ocrH"></b><button class="lk" id="ocrRun" type="button" data-tx="ocrRun"></button></div><div id="ocrOut"></div><p class="note" id="ocrNote" style="margin:6px 0 0"></p></div>
+<p class="note" data-tx="cmpHint"></p>
 <div id="cmpActs"><label><span data-tx="cmpNote"></span><input id="cmpNote"></label>
 <div class="row" style="margin-top:10px"><button class="btn" id="cmpOk" type="button" data-tx="cmpOk"></button><button class="btn alt" id="cmpBad" type="button" data-tx="cmpBad"></button></div></div>
 <p class="msg" id="cmpMsg"></p></div></div></div></div>

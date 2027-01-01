@@ -25,9 +25,9 @@ function applyLang() {
   document.querySelectorAll('[data-tx]').forEach(e => e.textContent = tr(e.dataset.tx));
   document.querySelectorAll('[data-ph]').forEach(e => e.placeholder = tr(e.dataset.ph));
   $('langBtn').textContent = tr('langBtn'); document.title = tr('title');
-  ['lMsg', 'msg', 'myMsg', 'uMsg', 'aMsg', 'priceMsg', 'setMsg', 'pwMsg', 'cmpMsg'].forEach(i => { $(i).textContent = ''; $(i).className = 'msg' });
+  ['lMsg', 'msg', 'myMsg', 'uMsg', 'aMsg', 'priceMsg', 'setMsg', 'pwMsg', 'cmpMsg', 'bkUpMsg', 'bkMsg', 'bkEditMsg'].forEach(i => { $(i).textContent = ''; $(i).className = 'msg' });
   if (ME) $('who').textContent = whoLine();
-  fillCenters(); drawPrices(); calc(); drawMine(); drawUsers(); drawAdmin();
+  fillCenters(); drawPrices(); calc(); drawMine(); drawUsers(); drawAdmin(); drawWeek(); fillPick();
   if (!$('receipt').hidden && lastReceipt) showReceipt(lastReceipt);
 }
 $('langBtn').addEventListener('click', () => { LANG = LANG === 'ar' ? 'en' : 'ar'; ls.set('ohf_lang', LANG); applyLang() });
@@ -37,6 +37,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 
+let myBk = [], wkBk = [], wkTrips = [], pickedBk = null;
 let P = DEFAULT_PRICES, ME = null, ROLE = null, mine = [], pool = [], users = [], picked = [], unsub = [], lastReceipt = null;
 let S = ls.get('ohf_settings', { prog: '', code: '' });
 
@@ -62,26 +63,30 @@ onAuthStateChanged(auth, async user => {
   try {
     const a = await getDoc(doc(db, 'allowed', email));
     if (!a.exists()) { await signOut(auth); showLogin(true); setMsg('lMsg', 'err', tr('notAllowed', email)); return }
-    ME = { email, name: a.data().name || email }; ROLE = ['admin', 'viewer'].includes(a.data().role) ? a.data().role : 'employee';
+    ME = { email, name: a.data().name || email }; ROLE = ['admin', 'viewer', 'company'].includes(a.data().role) ? a.data().role : 'employee';
   } catch (e) { showLogin(true); setMsg('lMsg', 'err', tr('verifyFail')); return }
   showLogin(false); start();
 });
-function showLogin(on) { $('t-login').hidden = !on; $('nav').hidden = on; if (on) document.querySelectorAll('main section:not(#t-login)').forEach(s => s.hidden = true); else show('new') }
+function showLogin(on) { $('t-login').hidden = !on; $('nav').hidden = on; if (on) document.querySelectorAll('main section:not(#t-login)').forEach(s => s.hidden = true); else show(ROLE === 'company' ? 'book' : 'new') }
 
 function start() {
   const canView = ROLE === 'admin' || ROLE === 'viewer';
   $('adminTab').hidden = !canView; $('usersPanel').hidden = ROLE !== 'admin'; $('pricesPanel').hidden = ROLE !== 'admin';
+  const co = ROLE === 'company'; $('newTab').hidden = co; $('mineTab').hidden = co; $('bookTab').hidden = !(canView || co);
+  $('bkUpPanel').hidden = ROLE !== 'admin'; $('bkAdd').hidden = ROLE !== 'admin';
   $('emp').value = ME.name; $('prog').value = $('prog').value || S.prog || ''; $('pcode').value = $('pcode').value || S.code || '';
   $('who').textContent = whoLine();
   unsub.push(onSnapshot(doc(db, 'config', 'prices'), s => { if (s.exists()) { const Q = fromDoc(s.data()); if (Q.dest.length) P = Q } fillCenters(); drawPrices(); calc(); drawAdmin() }, () => { }));
-  unsub.push(onSnapshot(query(collection(db, 'trips'), where('email', '==', ME.email)), s => { mine = s.docs.map(d => ({ id: d.id, ...d.data() })); drawMine() }, () => { }));
+  unsub.push(onSnapshot(query(collection(db, 'trips'), where('email', '==', ME.email)), s => { mine = s.docs.map(d => ({ id: d.id, ...d.data() })); drawMine(); fillPick() }, () => { }));
   if (ROLE === 'admin') unsub.push(onSnapshot(collection(db, 'allowed'), s => { users = s.docs.map(d => ({ id: d.id, ...d.data() })); drawUsers() }, () => { }));
   if (canView) subMonth();
+  if (canView || co) subWeek();
+  if (!co) unsub.push(onSnapshot(query(collection(db, 'bookings'), where('email', '==', ME.email)), s => { myBk = s.docs.map(d => ({ id: d.id, ...d.data() })); fillPick() }, () => { }));
 }
 let monthUnsub = null;
 function subMonth() { if (monthUnsub) monthUnsub(); monthUnsub = onSnapshot(query(collection(db, 'trips'), where('month', '==', $('aMonth').value)), s => { pool = s.docs.map(d => ({ id: d.id, ...d.data() })); drawAdmin() }, () => setMsg('aMsg', 'err', tr('readFail'))); unsub.push(() => monthUnsub && monthUnsub()) }
 
-const whoLine = () => ME.name + ' – ' + ME.email + (ROLE === 'admin' ? tr('roleTag') : ROLE === 'viewer' ? tr('viewTag') : '');
+const whoLine = () => ME.name + ' – ' + ME.email + (ROLE === 'admin' ? tr('roleTag') : ROLE === 'viewer' ? tr('viewTag') : ROLE === 'company' ? tr('coTag') : '');
 /* ---------- tabs & settings ---------- */
 function show(t) { document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); document.querySelectorAll('main section').forEach(s => s.hidden = s.id !== 't-' + t); if (t === 'set') { $('sProg').value = S.prog || ''; $('sCode').value = S.code || '' } }
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
@@ -177,6 +182,7 @@ $('tripForm').addEventListener('submit', async e => {
   if (!dPad.inked) return err(tr('needSig'));
   const c = compute(t), ref = 'TR-' + t.date.slice(2).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
   const trip = { ...t, ref, month: t.date.slice(0, 7), email: ME.email, cost: Math.round(c.total), why: c.why, esig: ePad.data(), sig: dPad.data(), created: Date.now(), status: 'new', hasForm: !!FORM };
+  if (pickedBk) { trip.booking = pickedBk.id; if (!FORM && pickedBk.hasForm) { trip.hasForm = true; trip.formId = pickedBk.id; trip.autoCheck = judge(trip, { bill: pickedBk.bill, date: pickedBk.date, car: +pickedBk.ctype === 2 ? 'Microbus' : 'Limousine', t1: pickedBk.t1, t2: pickedBk.t2 }) } }
   $('save').disabled = true;
   // both writes are issued at once so that, offline, both are queued on the device
   const w = Promise.all([...(FORM ? [setDoc(doc(db, 'forms', ref), { ...FORM, email: ME.email, ref })] : []), setDoc(doc(db, 'trips', ref), trip)]);
@@ -185,7 +191,7 @@ $('tripForm').addEventListener('submit', async e => {
   if (res !== 'ok' && res !== 'queued') return err(tr('saveFail', res.code || res.message || res));
   setMsg('msg', 'ok', res === 'ok' ? tr('savedOk') : tr('savedQ'));
   showReceipt(trip);
-  ['req', 'carNo', 'driver', 'dPhone', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); FORM = null; $('formFile').value = ''; $('formInfo').textContent = ''; calc();
+  ['req', 'carNo', 'driver', 'dPhone', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); FORM = null; $('formFile').value = ''; $('formInfo').textContent = ''; pickedBk = null; fillPick(); calc();
 });
 
 /* ---------- receipt ---------- */
@@ -197,7 +203,7 @@ $('tripForm').addEventListener('input', () => $('receipt').hidden = true);
 
 /* ---------- my trips ---------- */
 const stTag = t => t.status === 'reviewed' ? `<span class="tag ok">${esc(tr('stRev'))}</span>` : `<span class="tag warn">${esc(tr('stNew'))}</span>`;
-const chkTag = t => t.formCheck === 'ok' ? `<span class="tag ok">${esc(tr('chkOk'))}</span>` : t.formCheck === 'bad' ? `<span class="tag bad">${esc(tr('chkBad'))}</span>${t.formCheckNote ? '<br><span class="note">' + esc(t.formCheckNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('chkNone'))}</span>`;
+const chkTag = t => !t.formCheck && t.autoCheck ? autoTag(t) : t.formCheck === 'ok' ? `<span class="tag ok">${esc(tr('chkOk'))}</span>` : t.formCheck === 'bad' ? `<span class="tag bad">${esc(tr('chkBad'))}</span>${t.formCheckNote ? '<br><span class="note">' + esc(t.formCheckNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('chkNone'))}</span>`;
 const fig = ([k, v]) => `<div class="fig"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
 function drawMine() {
   const mo = $('month').value, L = mine.filter(t => (t.date || '').startsWith(mo)).sort((a, b) => (a.date + a.t1).localeCompare(b.date + b.t1)), tot = L.reduce((s, t) => s + (+t.cost || 0), 0);
@@ -211,7 +217,7 @@ $('myTable').addEventListener('click', e => { const b = e.target.closest('button
 /* ---------- admin: users ---------- */
 function drawUsers() {
   if (!ME) return;
-  $('uTable').tBodies[0].innerHTML = users.sort((a, b) => a.id.localeCompare(b.id)).map(u => `<tr><td><span dir="ltr">${esc(u.id)}</span></td><td>${esc(u.name)}</td><td>${esc(tr(u.role === 'admin' ? 'roleAdm' : u.role === 'viewer' ? 'roleView' : 'roleEmp'))}</td><td>${u.id === ME.email ? '' : `<button class="lk" data-u="${esc(u.id)}">${esc(tr('del'))}</button>`}</td></tr>`).join('') || `<tr><td colspan="4">${esc(tr('noUsers'))}</td></tr>`;
+  $('uTable').tBodies[0].innerHTML = users.sort((a, b) => a.id.localeCompare(b.id)).map(u => `<tr><td><span dir="ltr">${esc(u.id)}</span></td><td>${esc(u.name)}</td><td>${esc(tr(u.role === 'admin' ? 'roleAdm' : u.role === 'viewer' ? 'roleView' : u.role === 'company' ? 'roleCo' : 'roleEmp'))}</td><td>${u.id === ME.email ? '' : `<button class="lk" data-u="${esc(u.id)}">${esc(tr('del'))}</button>`}</td></tr>`).join('') || `<tr><td colspan="4">${esc(tr('noUsers'))}</td></tr>`;
   labelCells($('uTable'))
 }
 $('uAdd').addEventListener('click', async () => {
@@ -230,7 +236,7 @@ function drawAdmin() {
   const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), byT = [0, 1, 2].map(i => L.filter(t => +t.ctype === i).reduce((s, t) => s + t.calc.total, 0));
   $('aFigs').innerHTML = [[tr('figCount'), L.length], [tr('figTot'), money(tot)], [tr('figVat'), money(tot * 1.14)], [tr('figNoForm'), L.filter(t => !t.hasForm).length], [tr('figUnchecked'), L.filter(t => t.hasForm && !t.formCheck).length], [tr('figBad'), L.filter(t => t.formCheck === 'bad').length], [tyName(0), fmt(byT[0])], [tyName(1), fmt(byT[1])], [tyName(2), fmt(byT[2])]].map(fig).join('');
   const img = (s, l, t) => typeof s === 'string' && s.startsWith('data:image/') ? '<span class="note">' + esc(l) + '</span><img class="sigimg" alt="' + esc(l) + '" data-cap="' + esc(l + ' – ' + t.ref + (t.req ? ' / ' + t.req : '')) + '" src="' + esc(s) + '">' : '';
-  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span></td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}${t.dPhone ? ' – <span dir="ltr">' + esc(t.dPhone) + '</span>' : ''}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `${chkTag(t)}<br><button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td><button class="lk" data-pdf="${esc(t.id)}">${esc(tr('pdfOne'))}</button>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
+  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span>${t.booking ? '' : `<br><span class="tag warn">${esc(tr('noBk'))}</span>`}</td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}${t.dPhone ? ' – <span dir="ltr">' + esc(t.dPhone) + '</span>' : ''}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `${chkTag(t)}<br><button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td><button class="lk" data-pdf="${esc(t.id)}">${esc(tr('pdfOne'))}</button>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
   labelCells($('aTable'))
 }
 $('aTable').addEventListener('click', e => { const im = e.target.closest('img.sigimg'); if (!im) return; $('sigBig').src = im.src; $('sigCap').textContent = im.dataset.cap || ''; $('sigView').hidden = false });
@@ -240,19 +246,22 @@ $('aTable').addEventListener('click', e => { const b = e.target.closest('button[
 $('adminForm').addEventListener('change', async e => {
   const f = e.target.files[0], t = pool.find(x => x.id === attachFor); if (!f || !t) return;
   let F; try { F = await prepForm(f) } catch (x) { return setMsg('aMsg', 'err', tr(x === 'big' ? 'formBig' : 'formBad')) }
-  try { await setDoc(doc(db, 'forms', t.id), { ...F, email: t.email, ref: t.ref, addedBy: ME.email }); await updateDoc(doc(db, 'trips', t.id), { hasForm: true }); setMsg('aMsg', 'ok', tr('formAttached', t.ref)) }
+  try { await setDoc(doc(db, 'forms', t.id), { ...F, email: t.email, ref: t.ref, addedBy: ME.email }); await updateDoc(doc(db, 'trips', t.id), { hasForm: true, formId: t.id, autoCheck: null }); setMsg('aMsg', 'ok', tr('formAttached', t.ref)); autoCheck({ ...t, hasForm: true }, { ...F }).then(() => drawAdmin()).catch(() => { }) }
   catch (err) { setMsg('aMsg', 'err', tr('actFail', err.code || err.message)) }
 });
-let cmpTrip = null, cmpURL = null;
+let cmpTrip = null, cmpURL = null, cmpForm = null;
 async function openCompare(t) {
-  cmpTrip = t; $('cmpForm').innerHTML = ''; $('cmpOpen').hidden = true; setMsg('cmpMsg', '', ''); $('cmpNote').value = t.formCheckNote || '';
+  cmpTrip = t; cmpForm = null; $('cmpForm').innerHTML = ''; $('cmpOpen').hidden = true; setMsg('cmpMsg', '', ''); $('cmpNote').value = t.formCheckNote || ''; $('ocrNote').textContent = ''; drawOcr(t);
   $('cmpActs').hidden = !(ROLE === 'admin' || ROLE === 'viewer');
-  $('cmpFacts').innerHTML = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('fTime'), (t.t1 || '') + ' – ' + (t.t2 || '')], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')], [tr('thPl'), placesTxt(t)], [tr('emp'), t.emp], [tr('driver'), t.driver + (t.dPhone ? ' – ' + t.dPhone : '')], [tr('thSt'), t.formCheck ? tr(t.formCheck === 'ok' ? 'chkOk' : 'chkBad') + (t.formCheckBy ? ' – ' + tr('chkBy', t.formCheckBy) : '') : tr('chkNone')]].map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
+  $('cmpFacts').innerHTML = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('fTime'), '\u2066' + (t.t1 || '') + ' – ' + (t.t2 || '') + '\u2069'], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')], [tr('thPl'), placesTxt(t)], [tr('emp'), t.emp], [tr('driver'), t.driver + (t.dPhone ? ' – ' + t.dPhone : '')], [tr('thSt'), t.formCheck ? tr(t.formCheck === 'ok' ? 'chkOk' : 'chkBad') + (t.formCheckBy ? ' – ' + tr('chkBy', t.formCheckBy) : '') : tr('chkNone')]].map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
   $('cmp').hidden = false;
   try {
-    const s = await getDoc(doc(db, 'forms', t.id)); if (!s.exists()) throw 0; const F = s.data();
-    if (cmpURL) URL.revokeObjectURL(cmpURL); cmpURL = URL.createObjectURL(await (await fetch(F.data)).blob());
-    $('cmpForm').innerHTML = F.type === 'pdf' ? `<iframe title="PDF" src="${cmpURL}#view=FitH"></iframe>` : `<img alt="" src="${cmpURL}">`; $('cmpOpen').href = cmpURL; $('cmpOpen').hidden = false
+    const s = await getDoc(doc(db, 'forms', t.formId || t.id)); if (!s.exists()) throw 0; const F = s.data();
+    if (cmpURL) URL.revokeObjectURL(cmpURL); cmpURL = URL.createObjectURL(await (await fetch(F.data)).blob()); cmpForm = F;
+    $('cmpOpen').href = cmpURL; $('cmpOpen').hidden = false;
+    if (F.type === 'pdf') { try { const c = await formCanvas(F, 1.8); if (cmpTrip === t) $('cmpForm').innerHTML = `<img alt="" src="${c.toDataURL('image/jpeg', 0.85)}">` } catch { $('cmpForm').innerHTML = `<iframe title="PDF" src="${cmpURL}#view=FitH"></iframe>` } }
+    else $('cmpForm').innerHTML = `<img alt="" src="${cmpURL}">`;
+    if (!t.autoCheck && (ROLE === 'admin' || ROLE === 'viewer')) runOcr(t, F)
   } catch { setMsg('cmpMsg', 'err', tr('formLoad')) }
 }
 $('aTable').addEventListener('click', e => { const b = e.target.closest('button[data-form]'); if (!b) return; const t = pool.find(x => x.id === b.dataset.form); if (t) openCompare(t) });
@@ -415,7 +424,7 @@ async function addForm(out, F) {
   const bytes = await bytesOf(F.data), im = F.data.startsWith('data:image/png') ? await out.embedPng(bytes) : await out.embedJpg(bytes), pg = out.addPage([595.28, 841.89]), k = Math.min(555 / im.width, 800 / im.height);
   pg.drawImage(im, { x: (595.28 - im.width * k) / 2, y: (841.89 - im.height * k) / 2, width: im.width * k, height: im.height * k })
 }
-async function getForm(t) { if (!t.hasForm) return null; try { const s = await getDoc(doc(db, 'forms', t.id)); return s.exists() ? s.data() : null } catch { return null } }
+async function getForm(t) { if (!t.hasForm) return null; try { const s = await getDoc(doc(db, 'forms', t.formId || t.id)); return s.exists() ? s.data() : null } catch { return null } }
 async function savePdf(out, name) { const b = new Blob([await out.save()], { type: 'application/pdf' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 3000) }
 async function tripPdf(t) {
   try {
@@ -434,6 +443,204 @@ $('pdfMonth').addEventListener('click', async () => {
     for (let i = 0; i < L.length; i++) { setMsg('aMsg', '', tr('pdfWorking', i + 1, L.length)); const F = await getForm(L[i]); await addCanvas(out, await tripSheet(L[i], F)); if (F) await addForm(out, F) }
     await savePdf(out, 'TripPack' + $('aMonth').value + '.pdf'); setMsg('aMsg', 'ok', tr('pdfDone'))
   } catch (e) { setMsg('aMsg', 'err', tr('pdfFail', e.message || e)) } finally { btn.disabled = false }
+});
+
+
+/* ---------- automatic reading of the approval form (OCR) ---------- */
+// The system's form PDF holds no text (it is drawn), so page 1 is rendered with pdf.js and read with
+// Tesseract (English): request no., visit date, car type and requested times. The result is a
+// suggestion stored as autoCheck; a person still confirms it with "Matches the form" / "Does not match".
+const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.appendChild(s) });
+let pdfjsLoad = null, ocrWorker = null;
+const loadPdfjs = () => pdfjsLoad || (pdfjsLoad = loadScript('ocr/pdf.min.js').then(() => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'ocr/pdf.worker.min.js' }).catch(e => { pdfjsLoad = null; throw e }));
+async function formCanvas(F, scale = 2.6) {
+  if (F.type === 'pdf') {
+    await loadPdfjs(); const pdf = await pdfjsLib.getDocument({ data: await bytesOf(F.data) }).promise, pg = await pdf.getPage(1), vp = pg.getViewport({ scale });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: g, viewport: vp }).promise; return c
+  }
+  const im = await loadImg(F.data), c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); return c
+}
+async function getOcr() {
+  if (ocrWorker) return ocrWorker;
+  if (!window.Tesseract) await loadScript('ocr/tesseract.min.js');
+  ocrWorker = await Tesseract.createWorker('eng', 1, { workerPath: 'ocr/worker.min.js', corePath: 'ocr/', langPath: 'ocr', gzip: true, workerBlobURL: false });
+  return ocrWorker
+}
+const to24 = (h, m, ap) => { h = +h % 12 + (/p/i.test(ap) ? 12 : 0); return String(h).padStart(2, '0') + ':' + m };
+const digits = s => String(s ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+function parseForm(txt) {
+  const T = txt.replace(/[|]/g, ' '), r = {};
+  let m = T.match(/Foundation\s+(\d{3,7})\b/i) || T.slice(0, 600).match(/(?:^|\s)(\d{3,7})(?=\s|$)/m); if (m) r.bill = m[1];
+  m = T.match(/Date\s*of\s*visit\D{0,20}(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})/i); if (m) r.date = m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  m = T.match(/Car\s*type\s+([A-Za-z]+)/i); if (m) r.car = m[1];
+  const tm = [...T.matchAll(/(\d{1,2})\s*[:.]\s*(\d{2})\s*(am|pm)\b/gi)].map(x => to24(x[1], x[2], x[3])); if (tm[0]) r.t1 = tm[0]; if (tm[1]) r.t2 = tm[1];
+  return r
+}
+function judge(t, f) {
+  const diffs = []; let unread = false;
+  if (!f.bill) unread = true; else if (!digits(t.req)) diffs.push('d_nobill'); else if (digits(t.req) !== digits(f.bill)) diffs.push('d_bill');
+  if (!f.date) unread = true; else if (f.date !== t.date) diffs.push('d_date');
+  if (f.car) { const mic = /micro|mini|bus/i.test(f.car); if (mic !== (+t.ctype === 2)) diffs.push('d_car') }
+  return { ...f, diffs, res: diffs.length ? 'diff' : unread ? 'unread' : 'ok', at: Date.now() }
+}
+async function autoCheck(t, F) {
+  F = F || await getForm(t); if (!F) throw new Error('form');
+  const w = await getOcr(), { data } = await w.recognize(await formCanvas(F)), r = judge(t, parseForm(data.text || ''));
+  try { await updateDoc(doc(db, 'trips', t.id), { autoCheck: r }) } catch { }
+  t.autoCheck = r; return r
+}
+const autoTag = t => { const a = t.autoCheck; if (!a) return ''; const k = a.res === 'ok' ? ['ok', 'ocrOk'] : a.res === 'diff' ? ['bad', 'ocrDiff'] : ['warn', 'ocrUnread']; return `<span class="tag ${k[0]}">${esc(tr(k[1]))}</span>${a.diffs?.length ? '<br><span class="note">' + esc(a.diffs.map(d => tr(d)).join(tr('sep'))) + '</span>' : ''}` };
+function drawOcr(t) {
+  const a = t.autoCheck; if (!a) { $('ocrOut').innerHTML = ''; return }
+  const ok = (v, good) => v ? (good ? ' ✓' : ' ✗') : '';
+  const rows = [[tr('oBill'), a.bill, t.req, a.bill && digits(a.bill) === digits(t.req)], [tr('oDate'), a.date, t.date, a.date === t.date], [tr('oCar'), a.car, tyName(t.ctype), a.car && !a.diffs.includes('d_car')], [tr('oTime'), a.t1 ? a.t1 + ' – ' + (a.t2 || '') : '', (t.t1 || '') + ' – ' + (t.t2 || ''), null]];
+  $('ocrOut').innerHTML = `<div class="row" style="margin-top:6px">${autoTag(t)}</div><table class="ocrt"><thead><tr><th>${esc(tr('oField'))}</th><th>${esc(tr('oForm'))}</th><th>${esc(tr('oLog'))}</th></tr></thead><tbody>${rows.map(([k, f, l, g]) => `<tr><td>${esc(k)}</td><td dir="ltr">${esc(f || tr('unread'))}${g === null ? '' : esc(ok(f, g))}</td><td dir="ltr">${esc(l || '—')}</td></tr>`).join('')}</tbody></table>`;
+  $('ocrNote').textContent = tr('ocrHint');
+  if (a.res === 'diff' && !$('cmpNote').value) $('cmpNote').value = a.diffs.map(d => tr(d)).join(tr('sep'))
+}
+async function runOcr(t, F) {
+  $('ocrRun').disabled = true; $('ocrNote').textContent = tr('ocrWorking');
+  try { await autoCheck(t, F); if (cmpTrip === t) drawOcr(t) } catch { if (cmpTrip === t) $('ocrNote').textContent = tr('ocrFail') } finally { $('ocrRun').disabled = false }
+}
+$('ocrRun').addEventListener('click', () => cmpTrip && runOcr(cmpTrip, cmpForm));
+$('ocrAll').addEventListener('click', async () => {
+  const L = adminTrips().filter(t => t.hasForm && !t.autoCheck); if (!L.length) return setMsg('aMsg', 'ok', tr('ocrAllNone'));
+  const b = $('ocrAll'); b.disabled = true; let n = 0;
+  for (const t of L) { setMsg('aMsg', '', tr('ocrAllWorking', ++n, L.length)); try { await autoCheck(t) } catch { } }
+  b.disabled = false; setMsg('aMsg', 'ok', tr('ocrAllDone', L.length)); drawAdmin()
+});
+
+
+/* ---------- weekly bookings ---------- */
+// A booking = an approved car request for a coming day. The admin uploads the approval forms; the app reads
+// each one (same OCR as the comparison), creates bookings/BK<bill>, and keeps the form in forms/BK<bill>.
+// The company (role 'company') sees the week, confirms and fills in driver and vehicle; the employee picks
+// the booking when logging the trip, so the trip carries the booking id and the same approval form.
+const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d) };
+const weekStart = s => { const d = new Date(s + 'T12:00:00'); return addDays(s, -((d.getDay() + 1) % 7)) }; // weeks start on Saturday
+const dayName = s => new Date(s + 'T12:00:00').toLocaleDateString(LANG === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'long' });
+$('wkDate').value = weekStart(today());
+let wkUnsub = [];
+function subWeek() {
+  wkUnsub.forEach(f => f()); wkUnsub = []; const s = weekStart($('wkDate').value || today()), e = addDays(s, 6); $('wkDate').value = s;
+  wkUnsub.push(onSnapshot(query(collection(db, 'bookings'), where('date', '>=', s), where('date', '<=', e)), q => { wkBk = q.docs.map(d => ({ id: d.id, ...d.data() })); drawWeek() }, () => setMsg('bkMsg', 'err', tr('readFail'))));
+  if (ROLE === 'admin' || ROLE === 'viewer') wkUnsub.push(onSnapshot(query(collection(db, 'trips'), where('date', '>=', s), where('date', '<=', e)), q => { wkTrips = q.docs.map(d => ({ id: d.id, ...d.data() })); drawWeek() }, () => { }));
+  unsub.push(() => wkUnsub.forEach(f => f()));
+}
+$('wkDate').addEventListener('change', () => { if (ME) subWeek() });
+$('wkPrev').addEventListener('click', () => { $('wkDate').value = addDays(weekStart($('wkDate').value || today()), -7); if (ME) subWeek() });
+$('wkNext').addEventListener('click', () => { $('wkDate').value = addDays(weekStart($('wkDate').value || today()), 7); if (ME) subWeek() });
+const bkTrip = b => wkTrips.find(t => t.booking === b.id) || wkTrips.find(t => digits(t.req) && digits(t.req) === digits(b.bill) && t.date === b.date);
+const bkSorted = () => [...wkBk].sort((x, y) => (x.date + (x.t1 || '')).localeCompare(y.date + (y.t1 || '')));
+function drawWeek() {
+  if (!ME || !(ROLE === 'admin' || ROLE === 'viewer' || ROLE === 'company')) return;
+  const ws = weekStart($('wkDate').value || today()); $('wkRange').textContent = tr('wkRange', '\u2066' + ws + '\u2069', '\u2066' + addDays(ws, 6) + '\u2069');
+  const L = bkSorted(), staff = ROLE !== 'company', td = today();
+  const miss = staff ? L.filter(b => b.date < td && !bkTrip(b)).length : 0;
+  $('bkFigs').innerHTML = [[tr('figBk'), L.length], [tr('figBkNew'), L.filter(b => b.status !== 'confirmed').length], ...(staff ? [[tr('figBkMiss'), miss], [tr('figBkEmp'), L.filter(b => !b.email).length]] : [])].map(fig).join('');
+  $('bkTable').tHead.rows[0].cells[7].hidden = !staff;
+  $('bkTable').tBodies[0].innerHTML = L.map(b => {
+    const t = staff ? bkTrip(b) : null, co = b.status === 'confirmed' ? `<span class="tag ok">${esc(tr('bkOk'))}</span><br><span class="note">${esc([b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – '))}</span>${b.companyNote ? '<br><span class="note">' + esc(b.companyNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('bkNew'))}</span>`;
+    const tl = t ? `<span class="tag ok">${esc(tr('bkLogged'))}</span><br><span class="note">${esc(t.ref)}</span>` : b.date < td ? `<span class="tag bad">${esc(tr('bkMissed'))}</span>` : `<span class="note">${esc(tr('bkNotLogged'))}</span>`;
+    return `<tr><td class="n">${esc(dayName(b.date))}<br><span class="note">${esc(b.date)}</span></td><td>${esc(b.bill)}</td><td>${b.emp ? esc(b.emp) : `<span class="tag bad">${esc(tr('bkNeedEmp'))}</span>`}${b.pass ? '<br><span class="note">' + esc(b.pass) + '</span>' : ''}</td><td class="n"><span dir="ltr">${esc(b.t1 || '')}–${esc(b.t2 || '')}</span></td><td>${esc(tyName(b.ctype))}</td><td>${esc(b.dest || '')}</td><td>${co}</td><td${staff ? '' : ' hidden'}>${tl}</td><td>${b.hasForm ? `<button class="lk" data-bkform="${esc(b.id)}">${esc(tr('bkForm'))}</button>` : ''}${ROLE === 'admin' || ROLE === 'company' ? `<button class="lk" data-bkedit="${esc(b.id)}">${esc(tr(ROLE === 'company' && b.status !== 'confirmed' ? 'bkConfirm' : 'edit'))}</button>` : ''}</td></tr>`
+  }).join('') || `<tr><td colspan="9">${esc(tr('bkNone'))}</td></tr>`;
+  labelCells($('bkTable'))
+}
+// match the employee from the passenger names read on the form
+const toks = s => String(s ?? '').toLowerCase().replace(/[_\-.,]/g, ' ').split(/\s+/).filter(w => w.length > 2);
+function matchEmp(line) { const L = toks(line); let best = null, sc = 0; for (const u of users) { if (u.role === 'company') continue; const n = toks(u.name), s = n.filter(w => L.includes(w)).length; if (s > sc && s >= Math.min(2, n.length)) { best = u; sc = s } } return best }
+function parseExtra(txt) {
+  const r = {}; let m = txt.match(/Names\s*of\s*passengers\s+([^\n]+)/i);
+  if (m) { const keep = []; for (const w of m[1].trim().split(/\s+/)) { if (!/^[A-Za-z][A-Za-z_.\-]*$/.test(w)) break; keep.push(w) } if (keep.length) r.pass = keep.join(' ').replace(/_/g, ' – ') }
+  m = txt.match(/Phone\s*Number\s+(\+?\d[\d ]{6,14}\d)/i); if (m) r.phone = m[1].replace(/\s/g, ''); return r
+}
+$('bkFiles').addEventListener('change', async e => {
+  const files = [...e.target.files]; if (!files.length) return; const bad = []; let n = 0, done = 0;
+  for (const f of files) {
+    setMsg('bkUpMsg', '', tr('bkReading', ++n, files.length));
+    try {
+      const F = await prepForm(f), w = await getOcr(), { data } = await w.recognize(await formCanvas(F)), txt = data.text || '', p = parseForm(txt), x = parseExtra(txt), u = matchEmp(x.pass || '');
+      const bill = digits(p.bill), id = bill ? 'BK' + bill : 'BK' + Date.now().toString(36).toUpperCase();
+      const { id: _i, ...old } = wkBk.find(b => b.id === id) || {};
+      const B = { bill: p.bill || '', date: p.date || old.date || '', t1: p.t1 || old.t1 || '', t2: p.t2 || old.t2 || '', ctype: p.car ? (/micro|mini|bus/i.test(p.car) ? 2 : 0) : (old.ctype ?? 0), email: u?.id || old.email || '', emp: u?.name || old.emp || '', pass: x.pass || old.pass || '', phone: x.phone || old.phone || '', dest: old.dest || '', hasForm: true, status: old.status || 'new', created: old.created || Date.now(), by: ME.email };
+      await setDoc(doc(db, 'forms', id), { ...F, email: B.email || ME.email, ref: id });
+      await setDoc(doc(db, 'bookings', id), { ...old, ...B }); done++;
+      if (B.date && (B.date < weekStart($('wkDate').value) || B.date > addDays(weekStart($('wkDate').value), 6))) { $('wkDate').value = weekStart(B.date); subWeek() }
+    } catch (err) { bad.push(f.name) }
+  }
+  e.target.value = ''; setMsg('bkUpMsg', bad.length ? 'err' : 'ok', tr('bkUpDone', done) + (bad.length ? ' ' + tr('bkUpFail', bad.join(tr('sep'))) : ''))
+});
+let bkCur = null;
+function openBk(b) {
+  bkCur = b; const co = ROLE === 'company';
+  $('bkEditH').textContent = b ? tr('bkEditH', b.bill || b.id) : tr('bkNewH');
+  $('bEmp').innerHTML = `<option value="">—</option>` + users.filter(u => u.role !== 'company').sort((x, y) => (x.name || '').localeCompare(y.name || '')).map(u => `<option value="${esc(u.id)}">${esc(u.name || u.id)}</option>`).join('');
+  const v = b || {}; $('bBill').value = v.bill || ''; $('bDate').value = v.date || $('wkDate').value; $('bT1').value = v.t1 || ''; $('bT2').value = v.t2 || ''; $('bType').value = String(v.ctype ?? 0); $('bEmp').value = v.email || ''; $('bDest').value = v.dest || ''; $('bPass').value = v.pass || ''; $('bPhone').value = v.phone || '';
+  $('bDrv').value = v.driver || ''; $('bDPh').value = v.dPhone || ''; $('bCar').value = v.carNo || ''; $('bCoNote').value = v.companyNote || '';
+  $('bkAdminF').querySelectorAll('input,select').forEach(i => i.disabled = co); $('bkSave').hidden = co; $('bkDel').hidden = co || !b; $('bkConfirm').hidden = !co && !b;
+  setMsg('bkEditMsg', '', ''); $('bkEdit').hidden = false
+}
+$('bkAdd').addEventListener('click', () => openBk(null));
+$('bkClose').addEventListener('click', () => $('bkEdit').hidden = true);
+$('bkEdit').addEventListener('click', e => { if (e.target === $('bkEdit')) $('bkEdit').hidden = true });
+$('bkTable').addEventListener('click', async e => {
+  const ed = e.target.closest('button[data-bkedit]'), fm = e.target.closest('button[data-bkform]');
+  if (ed) openBk(wkBk.find(b => b.id === ed.dataset.bkedit));
+  if (fm) { const w = window.open('', '_blank'); try { const s = await getDoc(doc(db, 'forms', fm.dataset.bkform)); if (!s.exists()) throw 0; const u = URL.createObjectURL(await (await fetch(s.data().data)).blob()); if (w) w.location.href = u; else location.href = u } catch { if (w) w.close(); setMsg('bkMsg', 'err', tr('formLoad')) } }
+});
+const coFields = () => ({ driver: $('bDrv').value.trim(), dPhone: $('bDPh').value.trim(), carNo: $('bCar').value.trim(), companyNote: $('bCoNote').value.trim() });
+$('bkSave').addEventListener('click', async () => {
+  const bill = $('bBill').value.trim(), date = $('bDate').value; if (!bill || !date) return setMsg('bkEditMsg', 'err', tr('bkNeedBill'));
+  const u = users.find(x => x.id === $('bEmp').value), id = bkCur?.id || 'BK' + (digits(bill) || Date.now().toString(36).toUpperCase());
+  const B = { bill, date, t1: $('bT1').value, t2: $('bT2').value, ctype: +$('bType').value, email: u?.id || '', emp: u?.name || '', dest: $('bDest').value.trim(), pass: $('bPass').value.trim(), phone: $('bPhone').value.trim(), ...coFields(), hasForm: !!bkCur?.hasForm, status: bkCur?.status || 'new', created: bkCur?.created || Date.now(), by: ME.email };
+  try { await setDoc(doc(db, 'bookings', id), B); setMsg('bkEditMsg', 'ok', tr('bkSaved')); setTimeout(() => $('bkEdit').hidden = true, 600) } catch (err) { setMsg('bkEditMsg', 'err', tr('actFail', err.code || err.message)) }
+});
+$('bkConfirm').addEventListener('click', async () => {
+  if (!bkCur) return;
+  try { await updateDoc(doc(db, 'bookings', bkCur.id), { ...coFields(), status: 'confirmed', confirmedBy: ME.name, confirmedAt: Date.now() }); setMsg('bkEditMsg', 'ok', tr('bkConfirmed')); setTimeout(() => $('bkEdit').hidden = true, 600) } catch (err) { setMsg('bkEditMsg', 'err', tr('actFail', err.code || err.message)) }
+});
+let bkDelArm = false;
+$('bkDel').addEventListener('click', async () => { if (!bkCur) return; if (!bkDelArm) { bkDelArm = true; $('bkDel').textContent = tr('confirm'); return } bkDelArm = false; $('bkDel').textContent = tr('del'); try { await deleteDoc(doc(db, 'bookings', bkCur.id)); $('bkEdit').hidden = true } catch (err) { setMsg('bkEditMsg', 'err', tr('actFail', err.code || err.message)) } });
+// week PDF for the company: schedule table, then every approval form
+function tablePages(title, sub, head, rows, cols) {
+  const W = 1754, H = 1240, M = 50, flex = W - 2 * M - cols.reduce((s, x) => s + x, 0), C = cols.map(x => x || Math.round(flex / cols.filter(y => !y).length)), per = 14, N = Math.max(1, Math.ceil(rows.length / per)), out = [];
+  for (let p = 0; p < N; p++) {
+    const { c, g } = page(W, H); g.fillStyle = '#1B365D'; g.fillRect(0, 0, W, 10);
+    cellText(g, title, M, 30, W - 2 * M, 50, { size: 30, bold: true, align: 'center', pad: 0 }); cellText(g, sub, M, 78, W - 2 * M, 34, { size: 20, color: '#6b655d', align: 'center', pad: 0 });
+    let y = 130, x = M;
+    head.forEach((hd, i) => { const xx = RX(W, x, C[i]); g.fillStyle = '#1B365D'; g.fillRect(xx, y, C[i], 64); g.strokeStyle = '#fff'; g.strokeRect(xx, y, C[i], 64); cellText(g, hd, xx, y, C[i], 64, { size: 18, bold: true, color: '#fff', align: 'center', max: 2, pad: 6 }); x += C[i] }); y += 64;
+    rows.slice(p * per, p * per + per).forEach((r, k) => { x = M; if (k % 2) { g.fillStyle = '#f4f2ee'; g.fillRect(M, y, W - 2 * M, 66) } r.forEach((v, i) => { const xx = RX(W, x, C[i]); g.strokeStyle = '#b9b3aa'; g.strokeRect(xx, y, C[i], 66); cellText(g, v ?? '', xx, y, C[i], 66, { size: 17, max: 3, pad: 6, align: [0, 2, 3, 4, 5].includes(i) ? 'center' : 'start' }); x += C[i] }); y += 66 });
+    cellText(g, tr('pageN', p + 1, N), M, H - 50, W - 2 * M, 30, { size: 16, color: '#6b655d', align: 'center', pad: 0 }); out.push(c)
+  }
+  return out
+}
+$('bkPdf').addEventListener('click', async () => {
+  const L = bkSorted(); if (!L.length) return setMsg('bkMsg', 'err', tr('bkNone'));
+  const s = weekStart($('wkDate').value), e = addDays(s, 6), btn = $('bkPdf'); btn.disabled = true;
+  try {
+    await loadPdfLib(); const out = await PDFLib.PDFDocument.create();
+    const rows = L.map((b, i) => [i + 1, dayName(b.date), b.date, b.bill, b.t1, b.t2, tyName(b.ctype), b.emp, b.pass, b.phone, b.dest, tr(b.status === 'confirmed' ? 'bkOk' : 'bkNew'), [b.driver, b.dPhone, b.carNo].filter(Boolean).join(' – ')]);
+    for (const c of tablePages(tr('bkWeekTitle', s, e), tr('tripsN', L.length), tr('bkCols'), rows, [44, 110, 115, 110, 70, 70, 120, 150, 0, 125, 0, 120, 190])) await addCanvas(out, c);
+    for (let i = 0; i < L.length; i++) { setMsg('bkMsg', '', tr('pdfWorking', i + 1, L.length)); const F = await getForm({ hasForm: L[i].hasForm, id: L[i].id }); if (F) await addForm(out, F) }
+    await savePdf(out, 'Week' + s + '.pdf'); setMsg('bkMsg', 'ok', tr('pdfDone'))
+  } catch (err) { setMsg('bkMsg', 'err', tr('pdfFail', err.message || err)) } finally { btn.disabled = false }
+});
+// trip form: pick one of my bookings to fill in the details
+function fillPick() {
+  if (!ME || ROLE === 'company') { $('pickBox').hidden = true; return }
+  const used = new Set(mine.map(t => t.booking).filter(Boolean)), lo = addDays(today(), -10), hi = addDays(today(), 7);
+  const L = myBk.filter(b => b.date >= lo && b.date <= hi && !used.has(b.id)).sort((x, y) => x.date.localeCompare(y.date));
+  $('pickBox').hidden = !L.length && !pickedBk;
+  const keep = pickedBk?.id || '';
+  $('pickBk').innerHTML = `<option value="">${esc(tr('pickNone'))}</option>` + L.map(b => `<option value="${esc(b.id)}">${esc(b.date + ' – ' + (b.bill || '') + ' – ' + (b.t1 || '') + (b.dest ? ' – ' + b.dest : ''))}</option>`).join('');
+  $('pickBk').value = L.some(b => b.id === keep) ? keep : ''; if (!$('pickBk').value) pickedBk = null;
+  $('pickNote').textContent = pickedBk ? tr('pickNote') : ''
+}
+$('pickBk').addEventListener('change', () => {
+  const b = myBk.find(x => x.id === $('pickBk').value) || null; pickedBk = b; $('pickNote').textContent = b ? tr('pickNote') : '';
+  if (b) { $('req').value = b.bill || ''; if (b.date) $('date').value = b.date; $('ctype').value = String(b.ctype ?? 0); if (b.carNo) $('carNo').value = b.carNo; if (b.driver) $('driver').value = b.driver; if (b.dPhone) $('dPhone').value = b.dPhone; if (b.t1 && !$('t1').value) $('t1').value = b.t1; if (b.t2 && !$('t2').value) $('t2').value = b.t2 }
+  calc()
 });
 
 /* ---------- prices ---------- */
