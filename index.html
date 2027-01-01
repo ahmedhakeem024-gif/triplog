@@ -53,6 +53,7 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
 .tag.ok{color:var(--ok)}.tag.warn{color:var(--warn)}.tag.bad{color:var(--acc)}
 .sigimg{height:60px;max-width:150px;background:#fff;border:1px solid var(--ln);border-radius:4px;display:block;cursor:zoom-in;margin-bottom:6px}
+#cmp{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:8;overflow:auto;padding:16px}.cmpbox{background:var(--pan);color:var(--ink);max-width:1150px;margin:0 auto;border-radius:10px;padding:16px}.cmpgrid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}@media(max-width:860px){.cmpgrid{grid-template-columns:minmax(0,1fr)}}.cmpform img{width:100%;border:1px solid var(--ln);border-radius:6px;background:#fff;display:block}.cmpform iframe{width:100%;height:75vh;border:1px solid var(--ln);border-radius:6px;background:#fff}
 #sigView{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:9;padding:16px;cursor:zoom-out}#sigView img{max-width:min(92vw,560px);width:100%;background:#fff;border-radius:8px}#sigView p{color:#fff;margin:0;font-weight:700}
 .lk{background:none;border:0;color:var(--acc);cursor:pointer;padding:6px;min-height:36px;font-size:14px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
@@ -94,6 +95,7 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <label><span data-tx="ctype"></span><select id="ctype"><option value="0" data-tx="ty0"></option><option value="1" data-tx="ty1"></option><option value="2" data-tx="ty2"></option></select></label>
 <label><span data-tx="carNo"></span><input id="carNo"></label>
 <label><span data-tx="driver"></span><input id="driver" required></label>
+<label><span data-tx="dPhone"></span><input id="dPhone" type="tel" inputmode="tel" autocomplete="off" dir="ltr" placeholder="01xxxxxxxxx"></label>
 </div>
 <p class="sub" data-tx="timeH"></p>
 <div class="f">
@@ -169,27 +171,12 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <label><span data-tx="search"></span><input id="aq" type="search" data-ph="searchPh"></label>
 <button class="btn alt" id="expAll" type="button" data-tx="expAll"></button>
 <button class="btn" id="expCo" type="button" data-tx="expCo"></button>
+<button class="btn alt" id="pdfMonth" type="button" data-tx="pdfMonth"></button>
 </div>
 <div class="figs" id="aFigs"></div>
 <p class="note" style="margin-top:0" data-tx="sigTap"></p>
 <div class="scroll"><table class="stack" id="aTable"><thead><tr><th data-tx="thDate"></th><th data-tx="thRef"></th><th data-tx="thEmp"></th><th data-tx="thCar"></th><th data-tx="thPl"></th><th data-tx="thTime"></th><th data-tx="thCost"></th><th data-tx="thSigs"></th><th data-tx="thForm"></th><th data-tx="thSt"></th><th></th></tr></thead><tbody></tbody></table></div>
 <p class="msg" id="aMsg"></p>
-
-<div class="pan" style="margin-top:18px">
-<h2 data-tx="recH"></h2>
-<p class="note" style="margin-top:0" data-tx="recNote"></p>
-<label><span data-tx="recFile"></span><input id="recFile" type="file" accept=".xlsx,.xls,.csv"></label>
-<div class="f" id="mapBox" style="margin-top:12px" hidden>
-<label><span data-tx="mReq"></span><select id="mReq"></select></label>
-<label><span data-tx="mDate"></span><select id="mDate"></select></label>
-<label><span data-tx="mEmp"></span><select id="mEmp"></select></label>
-<label><span data-tx="mPlace"></span><select id="mPlace"></select></label>
-</div>
-<div class="row" style="margin-top:12px"><button class="btn" id="runRec" type="button" disabled data-tx="runRec"></button><button class="btn alt" id="expRec" type="button" disabled data-tx="expRec"></button></div>
-<p class="msg" id="recMsg"></p>
-<div class="figs" id="recFigs"></div>
-<div class="scroll"><table class="stack" id="recTable"><thead><tr><th data-tx="thSt"></th><th data-tx="thReqNo"></th><th data-tx="thReqDate"></th><th data-tx="thLogDate"></th><th data-tx="thEmp"></th><th data-tx="thReqPl"></th><th data-tx="thLogPl"></th><th data-tx="thCost"></th></tr></thead><tbody></tbody></table></div>
-</div>
 
 <div class="pan" id="pricesPanel" style="margin-top:18px">
 <h2 data-tx="pricesH"></h2>
@@ -225,8 +212,14 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 </div></main>
 
 <input id="adminForm" type="file" accept="image/*,application/pdf" hidden>
+<div id="cmp" hidden><div class="cmpbox">
+<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 data-tx="cmpH" style="font-size:20px"></h2><button class="btn alt" id="cmpClose" type="button" data-tx="close"></button></div>
+<div class="cmpgrid"><div><div id="cmpForm" class="cmpform"></div><a class="lk" id="cmpOpen" target="_blank" rel="noopener" data-tx="openNew"></a></div>
+<div><div class="kv" id="cmpFacts"></div><p class="note" data-tx="cmpHint"></p>
+<div id="cmpActs"><label><span data-tx="cmpNote"></span><input id="cmpNote"></label>
+<div class="row" style="margin-top:10px"><button class="btn" id="cmpOk" type="button" data-tx="cmpOk"></button><button class="btn alt" id="cmpBad" type="button" data-tx="cmpBad"></button></div></div>
+<p class="msg" id="cmpMsg"></p></div></div></div></div>
 <div id="sigView" hidden><p id="sigCap"></p><img id="sigBig" alt=""></div>
-<script src="xlsx.full.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

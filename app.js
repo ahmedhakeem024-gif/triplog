@@ -25,9 +25,9 @@ function applyLang() {
   document.querySelectorAll('[data-tx]').forEach(e => e.textContent = tr(e.dataset.tx));
   document.querySelectorAll('[data-ph]').forEach(e => e.placeholder = tr(e.dataset.ph));
   $('langBtn').textContent = tr('langBtn'); document.title = tr('title');
-  ['lMsg', 'msg', 'myMsg', 'uMsg', 'aMsg', 'recMsg', 'priceMsg', 'setMsg', 'pwMsg'].forEach(i => { $(i).textContent = ''; $(i).className = 'msg' });
+  ['lMsg', 'msg', 'myMsg', 'uMsg', 'aMsg', 'priceMsg', 'setMsg', 'pwMsg', 'cmpMsg'].forEach(i => { $(i).textContent = ''; $(i).className = 'msg' });
   if (ME) $('who').textContent = whoLine();
-  fillCenters(); drawPrices(); calc(); drawMine(); drawUsers(); drawAdmin(); drawRec(); fillMapOpts();
+  fillCenters(); drawPrices(); calc(); drawMine(); drawUsers(); drawAdmin();
   if (!$('receipt').hidden && lastReceipt) showReceipt(lastReceipt);
 }
 $('langBtn').addEventListener('click', () => { LANG = LANG === 'ar' ? 'en' : 'ar'; ls.set('ohf_lang', LANG); applyLang() });
@@ -37,7 +37,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 
-let P = DEFAULT_PRICES, ME = null, ROLE = null, mine = [], pool = [], users = [], picked = [], recRows = [], recHead = [], recOut = [], unsub = [], lastReceipt = null, recMonth = '';
+let P = DEFAULT_PRICES, ME = null, ROLE = null, mine = [], pool = [], users = [], picked = [], unsub = [], lastReceipt = null;
 let S = ls.get('ohf_settings', { prog: '', code: '' });
 
 /* ---------- auth ---------- */
@@ -134,7 +134,7 @@ function compute(t, PP = P) {
   out.extraH = Math.max(0, Math.ceil(out.hours - 8 - 1e-9)); out.extra = out.extraH * (PP.extraHour?.[ty] || 0);
   out.afterH = +t.after || 0; out.after = out.afterH * (hr ? hr[2 + ty] : 0); out.total = out.base + out.extra + out.after; return out
 }
-function formTrip() { return { req: $('req').value.trim(), date: $('date').value, emp: $('emp').value.trim(), prog: $('prog').value.trim(), pcode: $('pcode').value.trim(), ctype: +$('ctype').value, carNo: $('carNo').value.trim(), driver: $('driver').value.trim(), t1: $('t1').value, t2: $('t2').value, o1: $('o1').value, o2: $('o2').value, mode: $('mode').value, after: +$('after').value || 0, places: picked.map(i => ({ c: P.dest[i][0], n: P.dest[i][1] })), sameArea: $('sameArea').checked, notes: $('notes').value.trim() } }
+function formTrip() { return { req: $('req').value.trim(), date: $('date').value, emp: $('emp').value.trim(), prog: $('prog').value.trim(), pcode: $('pcode').value.trim(), ctype: +$('ctype').value, carNo: $('carNo').value.trim(), driver: $('driver').value.trim(), dPhone: $('dPhone').value.trim(), t1: $('t1').value, t2: $('t2').value, o1: $('o1').value, o2: $('o2').value, mode: $('mode').value, after: +$('after').value || 0, places: picked.map(i => ({ c: P.dest[i][0], n: P.dest[i][1] })), sameArea: $('sameArea').checked, notes: $('notes').value.trim() } }
 function calc() {
   const c = compute(formTrip()); $('total').textContent = money(c.total); $('sup').textContent = tr('supBy', P.supplier || '');
   $('breakdown').innerHTML = [[tr('base'), fmt(c.base)], [tr('extraH', c.extraH), fmt(c.extra)], [tr('afterH', c.afterH), fmt(c.after)], [tr('dur'), tr('hrs', c.hours.toFixed(1))]].map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
@@ -172,6 +172,7 @@ $('tripForm').addEventListener('submit', async e => {
   if (!ME) return err(tr('needLogin'));
   if (t.mode === 'day' && !t.places.length) return err(tr('needPlace'));
   if (t.o1 && t.o2 && +t.o2 < +t.o1) return err(tr('odoErr'));
+  if (t.dPhone && !/^\+?[\d\s-]{7,15}$/.test(t.dPhone)) return err(tr('dPhoneBad'));
   if (!ePad.inked) return err(tr('needEsig'));
   if (!dPad.inked) return err(tr('needSig'));
   const c = compute(t), ref = 'TR-' + t.date.slice(2).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -184,18 +185,19 @@ $('tripForm').addEventListener('submit', async e => {
   if (res !== 'ok' && res !== 'queued') return err(tr('saveFail', res.code || res.message || res));
   setMsg('msg', 'ok', res === 'ok' ? tr('savedOk') : tr('savedQ'));
   showReceipt(trip);
-  ['req', 'carNo', 'driver', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); FORM = null; $('formFile').value = ''; $('formInfo').textContent = ''; calc();
+  ['req', 'carNo', 'driver', 'dPhone', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); FORM = null; $('formFile').value = ''; $('formInfo').textContent = ''; calc();
 });
 
 /* ---------- receipt ---------- */
 const placesTxt = t => t.mode === 'hour' ? tr('hourPlace') : (t.places || []).map(p => p.n).join(tr('sep'));
-function receiptText(t) { return [tr('rcTitle'), tr('rcRef', t.ref), tr('rcReq', t.req), tr('rcDate', t.date, t.t1, t.t2), tr('rcCar', tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')), tr('rcDrv', t.driver), tr('rcEmp', t.emp), tr('rcPl', placesTxt(t)), t.o1 && t.o2 ? tr('rcOdo', t.o1, t.o2, +t.o2 - +t.o1) : '', tr('rcCost', fmt(t.cost))].filter(Boolean).join('\n') }
+function receiptText(t) { return [tr('rcTitle'), tr('rcRef', t.ref), tr('rcReq', t.req), tr('rcDate', t.date, t.t1, t.t2), tr('rcCar', tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')), tr('rcDrv', t.driver), t.dPhone ? tr('rcDPh', t.dPhone) : '', tr('rcEmp', t.emp), tr('rcPl', placesTxt(t)), t.o1 && t.o2 ? tr('rcOdo', t.o1, t.o2, +t.o2 - +t.o1) : '', tr('rcCost', fmt(t.cost))].filter(Boolean).join('\n') }
 function showReceipt(t) { lastReceipt = t; const tx = receiptText(t); $('rRef').textContent = t.ref; $('rTxt').textContent = tx; $('rTxt').dir = LANG === 'ar' ? 'rtl' : 'ltr'; $('rWa').href = 'https://wa.me/?text=' + encodeURIComponent(tx); $('rNote').textContent = tr('rNote'); $('receipt').hidden = false; $('receipt').scrollIntoView({ block: 'nearest' }) }
 $('rCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('rTxt').textContent); $('rNote').textContent = tr('copied') } catch { $('rNote').textContent = tr('copyFail') } });
 $('tripForm').addEventListener('input', () => $('receipt').hidden = true);
 
 /* ---------- my trips ---------- */
 const stTag = t => t.status === 'reviewed' ? `<span class="tag ok">${esc(tr('stRev'))}</span>` : `<span class="tag warn">${esc(tr('stNew'))}</span>`;
+const chkTag = t => t.formCheck === 'ok' ? `<span class="tag ok">${esc(tr('chkOk'))}</span>` : t.formCheck === 'bad' ? `<span class="tag bad">${esc(tr('chkBad'))}</span>${t.formCheckNote ? '<br><span class="note">' + esc(t.formCheckNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('chkNone'))}</span>`;
 const fig = ([k, v]) => `<div class="fig"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
 function drawMine() {
   const mo = $('month').value, L = mine.filter(t => (t.date || '').startsWith(mo)).sort((a, b) => (a.date + a.t1).localeCompare(b.date + b.t1)), tot = L.reduce((s, t) => s + (+t.cost || 0), 0);
@@ -226,9 +228,9 @@ const adminTrips = () => { const q = $('aq').value.trim(); return pool.filter(t 
 function drawAdmin() {
   if (ROLE !== 'admin' && ROLE !== 'viewer') return;
   const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), byT = [0, 1, 2].map(i => L.filter(t => +t.ctype === i).reduce((s, t) => s + t.calc.total, 0));
-  $('aFigs').innerHTML = [[tr('figCount'), L.length], [tr('figTot'), money(tot)], [tr('figVat'), money(tot * 1.14)], [tr('figNoForm'), L.filter(t => !t.hasForm).length], [tyName(0), fmt(byT[0])], [tyName(1), fmt(byT[1])], [tyName(2), fmt(byT[2])]].map(fig).join('');
+  $('aFigs').innerHTML = [[tr('figCount'), L.length], [tr('figTot'), money(tot)], [tr('figVat'), money(tot * 1.14)], [tr('figNoForm'), L.filter(t => !t.hasForm).length], [tr('figUnchecked'), L.filter(t => t.hasForm && !t.formCheck).length], [tr('figBad'), L.filter(t => t.formCheck === 'bad').length], [tyName(0), fmt(byT[0])], [tyName(1), fmt(byT[1])], [tyName(2), fmt(byT[2])]].map(fig).join('');
   const img = (s, l, t) => typeof s === 'string' && s.startsWith('data:image/') ? '<span class="note">' + esc(l) + '</span><img class="sigimg" alt="' + esc(l) + '" data-cap="' + esc(l + ' – ' + t.ref + (t.req ? ' / ' + t.req : '')) + '" src="' + esc(s) + '">' : '';
-  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span></td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `<button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
+  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span></td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}${t.dPhone ? ' – <span dir="ltr">' + esc(t.dPhone) + '</span>' : ''}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `${chkTag(t)}<br><button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td><button class="lk" data-pdf="${esc(t.id)}">${esc(tr('pdfOne'))}</button>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
   labelCells($('aTable'))
 }
 $('aTable').addEventListener('click', e => { const im = e.target.closest('img.sigimg'); if (!im) return; $('sigBig').src = im.src; $('sigCap').textContent = im.dataset.cap || ''; $('sigView').hidden = false });
@@ -241,15 +243,28 @@ $('adminForm').addEventListener('change', async e => {
   try { await setDoc(doc(db, 'forms', t.id), { ...F, email: t.email, ref: t.ref, addedBy: ME.email }); await updateDoc(doc(db, 'trips', t.id), { hasForm: true }); setMsg('aMsg', 'ok', tr('formAttached', t.ref)) }
   catch (err) { setMsg('aMsg', 'err', tr('actFail', err.code || err.message)) }
 });
-$('aTable').addEventListener('click', async e => {
-  const b = e.target.closest('button[data-form]'); if (!b) return; const w = window.open('', '_blank');
+let cmpTrip = null, cmpURL = null;
+async function openCompare(t) {
+  cmpTrip = t; $('cmpForm').innerHTML = ''; $('cmpOpen').hidden = true; setMsg('cmpMsg', '', ''); $('cmpNote').value = t.formCheckNote || '';
+  $('cmpActs').hidden = !(ROLE === 'admin' || ROLE === 'viewer');
+  $('cmpFacts').innerHTML = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('fTime'), (t.t1 || '') + ' – ' + (t.t2 || '')], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')], [tr('thPl'), placesTxt(t)], [tr('emp'), t.emp], [tr('driver'), t.driver + (t.dPhone ? ' – ' + t.dPhone : '')], [tr('thSt'), t.formCheck ? tr(t.formCheck === 'ok' ? 'chkOk' : 'chkBad') + (t.formCheckBy ? ' – ' + tr('chkBy', t.formCheckBy) : '') : tr('chkNone')]].map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
+  $('cmp').hidden = false;
   try {
-    const s = await getDoc(doc(db, 'forms', b.dataset.form)); if (!s.exists()) throw 0; const F = s.data();
-    const blob = await (await fetch(F.data)).blob(), u = URL.createObjectURL(blob);
-    if (w) w.location.href = u; else location.href = u;
-  } catch { if (w) w.close(); setMsg('aMsg', 'err', tr('formLoad')) }
-});
-addEventListener('keydown', e => { if (e.key === 'Escape') $('sigView').hidden = true });
+    const s = await getDoc(doc(db, 'forms', t.id)); if (!s.exists()) throw 0; const F = s.data();
+    if (cmpURL) URL.revokeObjectURL(cmpURL); cmpURL = URL.createObjectURL(await (await fetch(F.data)).blob());
+    $('cmpForm').innerHTML = F.type === 'pdf' ? `<iframe title="PDF" src="${cmpURL}#view=FitH"></iframe>` : `<img alt="" src="${cmpURL}">`; $('cmpOpen').href = cmpURL; $('cmpOpen').hidden = false
+  } catch { setMsg('cmpMsg', 'err', tr('formLoad')) }
+}
+$('aTable').addEventListener('click', e => { const b = e.target.closest('button[data-form]'); if (!b) return; const t = pool.find(x => x.id === b.dataset.form); if (t) openCompare(t) });
+$('cmpClose').addEventListener('click', () => $('cmp').hidden = true);
+$('cmp').addEventListener('click', e => { if (e.target === $('cmp')) $('cmp').hidden = true });
+async function saveCheck(v) {
+  const note = $('cmpNote').value.trim(); if (v === 'bad' && !note) return setMsg('cmpMsg', 'err', tr('cmpNeedNote'));
+  try { await updateDoc(doc(db, 'trips', cmpTrip.id), { formCheck: v, formCheckNote: note, formCheckBy: ME.name, formCheckAt: Date.now() }); setMsg('cmpMsg', 'ok', tr('cmpSaved')); setTimeout(() => $('cmp').hidden = true, 700) }
+  catch (err) { setMsg('cmpMsg', 'err', tr('actFail', err.code || err.message)) }
+}
+$('cmpOk').addEventListener('click', () => saveCheck('ok')); $('cmpBad').addEventListener('click', () => saveCheck('bad'));
+addEventListener('keydown', e => { if (e.key === 'Escape') { $('sigView').hidden = true; $('cmp').hidden = true } });
 $('aMonth').addEventListener('input', () => { if (ROLE === 'admin' || ROLE === 'viewer') subMonth() }); $('aq').addEventListener('input', drawAdmin);
 let delArm = null;
 $('aTable').addEventListener('click', async e => {
@@ -259,64 +274,167 @@ $('aTable').addEventListener('click', async e => {
     if (d) { const id = d.dataset.del; if (delArm !== id) { delArm = id; d.textContent = tr('confirm'); return } delArm = null; await deleteDoc(doc(db, 'trips', id)) }
   } catch (err) { setMsg('aMsg', 'err', tr('actFail', err.code || err.message)) }
 });
-function download(name, text, type) { const b = new Blob([text], { type }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 1500) }
-function csv(rows) { return '\ufeff' + rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v }).join(',')).join('\n') }
-$('expAll').addEventListener('click', () => { const L = adminTrips(); download('TripLog' + $('aMonth').value + '.csv', csv([tr('csvAll'), ...L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.t1, t.t2, t.o1, t.o2, t.o1 && t.o2 ? +t.o2 - +t.o1 : '', placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, t.hasForm ? '✓' : tr('noForm'), tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes])]), 'text/csv') });
+// Excel files are built with ExcelJS (bundled, loaded on first export): Arial, header band, borders,
+// right-to-left in Arabic, frozen header, landscape and fit-to-width when printed.
+let exLoad = null;
+const loadExcel = () => exLoad || (exLoad = new Promise((ok, no) => { if (window.ExcelJS) return ok(); const s = document.createElement('script'); s.src = 'exceljs.min.js'; s.onload = ok; s.onerror = () => { exLoad = null; no() }; document.head.appendChild(s) }));
+async function saveXlsx(name, { title, sub, head, rows, widths, totals = [], wrap = [], money = [] }) {
+  try { await loadExcel() } catch { return setMsg('aMsg', 'err', tr('actFail', 'Excel')) }
+  const n = head.length, F = { name: 'Arial', size: 10 }, line = { style: 'thin', color: { argb: 'FFB9B3AA' } }, box = { top: line, left: line, bottom: line, right: line };
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet(LANG === 'ar' ? 'الكشف' : 'Statement', {
+    views: [{ rightToLeft: LANG === 'ar', state: 'frozen', ySplit: 4 }],
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '4:4', margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } }
+  });
+  ws.columns = widths.map(w => ({ width: w }));
+  ws.mergeCells(1, 1, 1, n); Object.assign(ws.getCell(1, 1), { value: title, font: { ...F, size: 14, bold: true }, alignment: { horizontal: 'center' } });
+  ws.mergeCells(2, 1, 2, n); Object.assign(ws.getCell(2, 1), { value: sub, font: { ...F, color: { argb: 'FF6B655D' } }, alignment: { horizontal: 'center' } });
+  const hr = ws.getRow(4); hr.values = head; hr.height = 30;
+  hr.eachCell(c => Object.assign(c, { font: { ...F, bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B365D' } }, alignment: { horizontal: 'center', vertical: 'middle', wrapText: true }, border: box }));
+  rows.forEach((r, k) => {
+    const row = ws.addRow(r);
+    for (let c = 1; c <= n; c++) { const cell = row.getCell(c); cell.font = F; cell.border = box; cell.alignment = { vertical: 'top', wrapText: wrap.includes(c), horizontal: typeof cell.value === 'number' ? 'center' : undefined }; if (money.includes(c) && typeof cell.value === 'number') cell.numFmt = '#,##0'; if (k % 2) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F2EE' } } }
+  });
+  if (totals.length) { ws.addRow([]); totals.forEach(([label, v, last]) => { const row = ws.addRow([]); ws.mergeCells(row.number, 1, row.number, n - 1); Object.assign(row.getCell(1), { value: label, font: { ...F, bold: true, size: last ? 11 : 10 }, alignment: { horizontal: LANG === 'ar' ? 'left' : 'right' } }); Object.assign(row.getCell(n), { value: v, numFmt: '#,##0.00', font: { ...F, bold: true, size: last ? 11 : 10 }, border: box, fill: last ? { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE7E4DF' } } : undefined }) }) }
+  const blob = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 1500)
+}
+const km = t => t.o1 && t.o2 ? +t.o2 - +t.o1 : '';
+const chkTxt = t => t.hasForm ? tr(t.formCheck === 'ok' ? 'chkOk' : t.formCheck === 'bad' ? 'chkBad' : 'chkNone') : '';
+$('expAll').addEventListener('click', () => {
+  const L = adminTrips(), mo = $('aMonth').value;
+  saveXlsx('TripLog' + mo + '.xlsx', {
+    title: tr('logTitle', mo), sub: tr('tripsN', L.length), head: tr('csvAll'),
+    rows: L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.dPhone || '', t.t1, t.t2, t.o1 ? +t.o1 : '', t.o2 ? +t.o2 : '', km(t), placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, t.hasForm ? '✓' : tr('noForm'), chkTxt(t), t.formCheckNote || '', tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes]),
+    widths: [11, 16, 11, 20, 26, 14, 16, 14, 11, 16, 14, 7, 7, 10, 10, 9, 30, 10, 10, 12, 11, 30, 11, 15, 24, 12, 24], wrap: [4, 17, 22, 25, 27], money: [18, 19, 20, 21]
+  })
+});
 $('expCo').addEventListener('click', () => {
-  const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), mo = $('aMonth').value, E = Array(11).fill('');
-  const rows = [[tr('stmtTitle', P.supplier || '', mo)], [], tr('csvCo')];
-  L.forEach((t, i) => rows.push([i + 1, t.ref, t.req, t.date, t.t1, t.t2, tyName(t.ctype), t.carNo, t.driver, placesTxt(t), t.o1 && t.o2 ? +t.o2 - +t.o1 : '', t.calc.why, Math.round(t.calc.total)]));
-  rows.push([], [...E, tr('stTot'), Math.round(tot)], [...E, tr('stVat'), (tot * 0.14).toFixed(2)], [...E, tr('stGrand'), (tot * 1.14).toFixed(2)]);
-  download('Statement' + mo + '.csv', csv(rows), 'text/csv')
+  const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), mo = $('aMonth').value;
+  saveXlsx('Statement' + mo + '.xlsx', {
+    title: tr('stmtTitle', P.supplier || '', mo), sub: tr('tripsN', L.length), head: tr('csvCo'),
+    rows: L.map((t, i) => [i + 1, t.ref, t.req, t.date, t.t1, t.t2, tyName(t.ctype), t.carNo, t.driver + (t.dPhone ? ' – ' + t.dPhone : ''), t.emp, placesTxt(t), km(t), t.calc.why, Math.round(t.calc.total)]),
+    widths: [5, 17, 13, 11, 7, 7, 15, 11, 16, 20, 30, 10, 32, 13], wrap: [9, 10, 11, 13], money: [14],
+    totals: [[tr('stTot'), Math.round(tot)], [tr('stVat'), Math.round(tot * 14) / 100], [tr('stGrand'), Math.round(tot * 114) / 100, true]]
+  })
 });
 
-/* ---------- reconciliation ---------- */
-const norm = s => String(s ?? '').trim().toLowerCase().replace(/[\s\-_/]+/g, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-const nName = s => String(s ?? '').trim().toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\s.\-_]+/g, '');
-const ST = { ok: 'ok', name: 'warn', date: 'bad', noTrip: 'bad', noReq: 'bad' };
-function toDate(v) {
-  if (v instanceof Date) return ymd(v); if (typeof v === 'number' && v > 20000) { const d = new Date(Math.round((v - 25569) * 864e5)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0') }
-  const s = String(v ?? '').trim(); let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0'); m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); return s
+
+/* ---------- PDF: trip log sheet + approval form in one file ---------- */
+// Pages are drawn on a canvas (the browser shapes Arabic correctly) and joined with pdf-lib,
+// which also copies the pages of an attached PDF form as they are.
+let plLoad = null;
+const loadPdfLib = () => plLoad || (plLoad = new Promise((ok, no) => { if (window.PDFLib) return ok(); const s = document.createElement('script'); s.src = 'pdf-lib.min.js'; s.onload = ok; s.onerror = () => { plLoad = null; no(new Error('pdf-lib')) }; document.head.appendChild(s) }));
+const FONT = 'Arial, Tahoma, "Segoe UI", "Noto Sans Arabic", sans-serif';
+const loadImg = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src });
+const bytesOf = async url => new Uint8Array(await (await fetch(url)).arrayBuffer());
+function page(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.direction = LANG === 'ar' ? 'rtl' : 'ltr'; g.textBaseline = 'middle'; return { c, g } }
+function font(g, size, bold) { g.font = (bold ? 'bold ' : '') + size + 'px ' + FONT }
+function lines(g, s, maxW, max = 99) {
+  const out = []; String(s ?? '').split('\n').forEach(par => { let cur = ''; par.split(/\s+/).forEach(wd => { const t = cur ? cur + ' ' + wd : wd; if (g.measureText(t).width <= maxW || !cur) cur = t; else { out.push(cur); cur = wd } }); out.push(cur) });
+  if (out.length > max) { out.length = max; let l = out[max - 1]; while (l && g.measureText(l + '…').width > maxW) l = l.slice(0, -1); out[max - 1] = l + '…' } return out
 }
-let rawHead = [];
-function fillMapOpts() {
-  if (!rawHead.length) return;
-  recHead = rawHead.map((h, i) => h || tr('colN', i + 1));
-  // guesses are tried in order, so the OHF car-request system's own headers (Bill, Visit Date, Employee, Direction) win
-  const guess = res => { for (const re of res) { const g = recHead.findIndex(h => re.test(h)); if (g >= 0) return g } return -1 };
-  const opts = (sel, res, opt) => { const keep = $(sel).value; $(sel).innerHTML = (opt ? `<option value="-1">${esc(tr('none'))}</option>` : '') + recHead.map((h, i) => `<option value="${i}">${esc(h)}</option>`).join(''); const g = guess(res); $(sel).value = keep !== '' && [...$(sel).options].some(o => o.value === keep) ? keep : g >= 0 ? g : (opt ? -1 : 0) };
-  opts('mReq', [/^bill$/i, /bill/i, /رقم الطلب|رقم طلب/, /request/i, /^req/i]); opts('mDate', [/visit\s*date/i, /تاريخ الزيارة|تاريخ المأمورية/, /^date$/i, /تاريخ/, /date/i]); opts('mEmp', [/^employee$/i, /employee/i, /موظف/, /requester/i, /name/i, /اسم/]); opts('mPlace', [/^direction$/i, /direction/i, /وجهة|جهة/, /end\s*place/i, /destination|place/i, /مكان/], true)
+// x positions are given left-to-right; in Arabic the layout is mirrored
+const RX = (W, x, w) => LANG === 'ar' ? W - x - w : x;
+function cellText(g, s, x, y, w, h, { size = 24, bold = false, color = '#141210', align = 'start', max = 3, pad = 12 } = {}) {
+  font(g, size, bold); g.fillStyle = color; const L = lines(g, s, w - pad * 2, max), lh = size * 1.35, y0 = y + h / 2 - (L.length - 1) * lh / 2;
+  const a = align === 'center' ? 'center' : (LANG === 'ar') === (align === 'start') ? 'right' : 'left'; g.textAlign = a;
+  const tx = a === 'center' ? x + w / 2 : a === 'right' ? x + w - pad : x + pad; L.forEach((l, i) => g.fillText(l, tx, y0 + i * lh));
 }
-$('recFile').addEventListener('change', async e => {
-  const f = e.target.files[0]; if (!f) return;
-  try {
-    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true }); const a = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true });
-    const hi = a.findIndex(r => r.filter(x => String(x).trim()).length >= 2); rawHead = (a[hi] || []).map(h => String(h).trim()); recRows = a.slice(hi + 1).filter(r => r.some(x => String(x).trim()));
-    ['mReq', 'mDate', 'mEmp', 'mPlace'].forEach(i => $(i).innerHTML = ''); fillMapOpts();
-    $('mapBox').hidden = false; $('runRec').disabled = false; setMsg('recMsg', 'ok', tr('recRead', recRows.length))
-  } catch (err) { setMsg('recMsg', 'err', tr('recFail')) }
-});
-$('runRec').addEventListener('click', () => {
-  const mo = $('aMonth').value, ri = +$('mReq').value, di = +$('mDate').value, ei = +$('mEmp').value, pi = +$('mPlace').value;
-  const reqs = recRows.map(r => ({ req: String(r[ri] ?? '').trim(), date: toDate(r[di]), emp: String(r[ei] ?? '').trim(), place: pi >= 0 ? String(r[pi] ?? '') : '' })).filter(r => r.date.startsWith(mo));
-  const T = adminTrips(), used = new Set(); recOut = [];
-  for (const r of reqs) {
-    let t = r.req && T.find(x => !used.has(x.ref) && norm(x.req) === norm(r.req)), how = 'req'; if (!t) { t = T.find(x => !used.has(x.ref) && x.date === r.date && nName(x.emp) === nName(r.emp)); how = 'name' }
-    if (t) { used.add(t.ref); recOut.push({ st: t.date !== r.date ? 'date' : how === 'name' ? 'name' : 'ok', r, t }) } else recOut.push({ st: 'noTrip', r, t: null })
+async function tripSheet(t, F) {
+  const W = 1240, H = 1754, M = 80, { c, g } = page(W, H), c0 = compute(t), ink = '#141210', navy = '#1B365D', ln = '#9a938a';
+  // header
+  g.fillStyle = navy; g.fillRect(0, 0, W, 10);
+  cellText(g, 'مؤسسة أم حبيبة', W / 2, 40, W / 2 - M + 0, 50, { size: 30, bold: true, align: LANG === 'ar' ? 'start' : 'end', pad: 0 });
+  cellText(g, 'Om Habibeh Foundation', M, 40, W / 2 - M, 50, { size: 28, bold: true, align: LANG === 'ar' ? 'end' : 'start', pad: 0 });
+  g.direction = LANG === 'ar' ? 'rtl' : 'ltr';
+  cellText(g, tr('logSheet'), M, 110, W - 2 * M, 60, { size: 40, bold: true, align: 'center', pad: 0 });
+  g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(W / 2 - 190, 180, 380, 56); cellText(g, t.ref, W / 2 - 190, 180, 380, 56, { size: 28, bold: true, align: 'center' });
+  // details table
+  const rows = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('emp'), t.emp], [tr('prog'), [t.prog, t.pcode].filter(Boolean).join(' – ')], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' – ' + t.carNo : '')], [tr('driver'), t.driver], ...(t.dPhone ? [[tr('dPhone'), t.dPhone]] : []), [tr('t1'), t.t1], [tr('t2'), t.t2], [tr('dur'), tr('hrs', c0.hours.toFixed(1))]];
+  if (t.o1 || t.o2) rows.push([tr('o1'), t.o1 || '—'], [tr('o2'), t.o2 || '—'], [tr('distance'), km(t) !== '' ? km(t) + ' ' + tr('km') : '—']);
+  rows.push([tr('modeH'), tr(t.mode === 'hour' ? 'modeHour' : 'modeDay')]);
+  if (t.mode !== 'hour') { rows.push([tr('thPl'), (t.places || []).map(p => p.n + ' (' + cName(p.c) + ')').join(tr('sep'))]); if ((t.places || []).length > 1) rows.push([tr('sameAreaL'), tr(t.sameArea ? 'yes' : 'no')]); if (+t.after) rows.push([tr('after'), t.after]) }
+  rows.push([tr('calcWhy'), c0.why], [tr('thCost'), money(c0.total) + (LANG === 'ar' ? ' (غير شامل الضريبة)' : ' (excl. VAT)')]);
+  if (t.notes) rows.push([tr('notes'), t.notes]);
+  let y = 270; const LW = 390, TW = W - 2 * M; g.lineWidth = 1.5; g.strokeStyle = ln;
+  for (const [k, v] of rows) {
+    font(g, 24); const n = Math.min(3, lines(g, v, TW - LW - 24).length), h = Math.max(54, 20 + n * 33);
+    g.fillStyle = '#f1efeb'; g.fillRect(RX(W, M, LW), y, LW, h); g.strokeRect(M, y, TW, h); g.beginPath(); const sx = LANG === 'ar' ? W - M - LW : M + LW; g.moveTo(sx, y); g.lineTo(sx, y + h); g.stroke();
+    cellText(g, k, RX(W, M, LW), y, LW, h, { size: 23, bold: true, max: 2 }); cellText(g, v ?? '', RX(W, M + LW, TW - LW), y, TW - LW, h, { size: 24 }); y += h;
   }
-  for (const t of T) if (!used.has(t.ref)) recOut.push({ st: 'noReq', r: null, t });
-  recOut.sort((a, b) => (a.st === 'ok') - (b.st === 'ok'));
-  recMonth = mo; recOut.nReq = reqs.length; recOut.nLog = T.length; drawRec();
-  $('expRec').disabled = !recOut.length; setMsg('recMsg', 'ok', tr('recDone', mo))
-});
-function drawRec() {
-  if (!recMonth) return;
-  const cnt = k => recOut.filter(x => x.st === k).length;
-  $('recFigs').innerHTML = [[tr('figReqs'), recOut.nReq], [tr('figLogs'), recOut.nLog], [tr('figMatched'), cnt('ok') + cnt('name')], [tr('st_noTrip'), cnt('noTrip')], [tr('st_noReq'), cnt('noReq')], [tr('st_date'), cnt('date')]].map(fig).join('');
-  $('recTable').tBodies[0].innerHTML = recOut.map(({ st, r, t }) => `<tr><td><span class="tag ${ST[st]}">${esc(tr('st_' + st))}</span></td><td>${esc(r?.req || t?.req || '')}</td><td class="n">${esc(r?.date || '')}</td><td class="n">${esc(t?.date || '')}</td><td>${esc(r?.emp || t?.emp || '')}</td><td>${esc(r?.place || '')}</td><td>${esc(t ? placesTxt(t) : '')}</td><td class="n">${t ? esc(fmt(compute(t).total)) : ''}</td></tr>`).join('') || `<tr><td colspan="8">${esc(tr('noData'))}</td></tr>`;
-  labelCells($('recTable'))
+  // signatures
+  y += 30; cellText(g, tr('thSigs'), M, y, TW, 40, { size: 26, bold: true, pad: 0 }); y += 50;
+  const bw = (TW - 30) / 2, bh = 230, sigs = [[tr('esigH'), t.esig, t.emp], [tr('sigH'), t.sig, t.driver]];
+  for (let i = 0; i < 2; i++) {
+    const [cap, src, who] = sigs[i], x = RX(W, M + i * (bw + 30), bw); g.strokeStyle = ln; g.strokeRect(x, y, bw, bh);
+    cellText(g, cap + ': ' + (who || ''), x, y, bw, 44, { size: 21, bold: true, color: '#4a453f' });
+    if (typeof src === 'string' && src.startsWith('data:image/')) { try { const im = await loadImg(src), k = Math.min((bw - 30) / im.width, (bh - 60) / im.height); g.drawImage(im, x + (bw - im.width * k) / 2, y + 48 + (bh - 52 - im.height * k) / 2, im.width * k, im.height * k) } catch { } }
+  }
+  y += bh + 30;
+  // review box
+  cellText(g, tr('revBox'), M, y, TW, 40, { size: 26, bold: true, pad: 0 }); y += 46;
+  const rv = [[tr('thForm'), t.hasForm ? tr('attached') + (F ? ' – ' + tr('formNext') : '') : tr('noFormPage')], [tr('cmpH'), t.hasForm ? tr(t.formCheck === 'ok' ? 'chkOk' : t.formCheck === 'bad' ? 'chkBad' : 'chkNone') + (t.formCheckBy ? ' – ' + tr('chkBy', t.formCheckBy) : '') + (t.formCheckNote ? ' – ' + t.formCheckNote : '') : '—'], [tr('thSt'), tr(t.status === 'reviewed' ? 'stRev' : 'stNew')]];
+  g.strokeStyle = ln; for (const [k, v] of rv) { g.fillStyle = '#f1efeb'; g.fillRect(RX(W, M, LW), y, LW, 54); g.strokeRect(M, y, TW, 54); cellText(g, k, RX(W, M, LW), y, LW, 54, { size: 22, bold: true, max: 1 }); cellText(g, v, RX(W, M + LW, TW - LW), y, TW - LW, 54, { size: 22, max: 2 }); y += 54 }
+  // footer
+  g.fillStyle = navy; g.fillRect(0, H - 10, W, 10);
+  cellText(g, tr('genAt', new Date().toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })), M, H - 70, TW, 40, { size: 18, color: '#6b655d', align: 'center', pad: 0 });
+  return c
 }
-$('expRec').addEventListener('click', () => download('Reconciliation' + recMonth + '.csv', csv([[tr('thSt'), tr('thReqNo'), tr('thReqDate'), tr('thLogDate'), tr('thEmp'), tr('thReqPl'), tr('thLogPl'), tr('thCost')], ...recOut.map(({ st, r, t }) => [tr('st_' + st), r?.req || t?.req || '', r?.date || '', t?.date || '', r?.emp || t?.emp || '', r?.place || '', t ? placesTxt(t) : '', t ? Math.round(compute(t).total) : ''])]), 'text/csv'));
+function statementPages(L) {
+  const W = 1754, H = 1240, M = 60, head = tr('csvCo'), cols = [44, 165, 115, 115, 70, 70, 130, 90, 135, 165, 0, 75, 0, 120], flex = W - 2 * M - cols.reduce((s, x) => s + x, 0);
+  cols[10] = Math.round(flex * 0.5); cols[12] = flex - cols[10];
+  const tot = L.reduce((s, t) => s + t.calc.total, 0), per = 17, pages = [], N = Math.max(1, Math.ceil(L.length / per));
+  for (let p = 0; p < N; p++) {
+    const { c, g } = page(W, H); g.fillStyle = '#1B365D'; g.fillRect(0, 0, W, 10);
+    cellText(g, tr('stmtTitle', P.supplier || '', $('aMonth').value), M, 30, W - 2 * M, 50, { size: 30, bold: true, align: 'center', pad: 0 });
+    cellText(g, tr('tripsN', L.length), M, 78, W - 2 * M, 34, { size: 20, color: '#6b655d', align: 'center', pad: 0 });
+    let y = 130, x = M; const rowH = 56;
+    head.forEach((hd, i) => { const xx = RX(W, x, cols[i]); g.fillStyle = '#1B365D'; g.fillRect(xx, y, cols[i], 64); g.strokeStyle = '#fff'; g.strokeRect(xx, y, cols[i], 64); cellText(g, hd, xx, y, cols[i], 64, { size: 18, bold: true, color: '#fff', align: 'center', max: 2, pad: 6 }); x += cols[i] });
+    y += 64;
+    L.slice(p * per, p * per + per).forEach((t, k) => {
+      const i0 = p * per + k, vals = [i0 + 1, t.ref, t.req, t.date, t.t1, t.t2, tyName(t.ctype), t.carNo, t.driver + (t.dPhone ? ' ' + t.dPhone : ''), t.emp, placesTxt(t), km(t), t.calc.why, fmt(t.calc.total)]; x = M;
+      if (k % 2) { g.fillStyle = '#f4f2ee'; g.fillRect(M, y, W - 2 * M, rowH) }
+      vals.forEach((v, i) => { const xx = RX(W, x, cols[i]); g.strokeStyle = '#b9b3aa'; g.strokeRect(xx, y, cols[i], rowH); cellText(g, v ?? '', xx, y, cols[i], rowH, { size: 17, max: 2, pad: 6, align: [0, 3, 4, 5, 11, 13].includes(i) ? 'center' : 'start', bold: i === 13 }); x += cols[i] });
+      y += rowH;
+    });
+    if (p === N - 1) {
+      y += 24; const lw = 360, vw = cols[13];
+      [[tr('stTot'), fmt(tot)], [tr('stVat'), (tot * 0.14).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })], [tr('stGrand'), (tot * 1.14).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })]].forEach(([k, v], i) => {
+        const vx = RX(W, W - M - vw, vw), kx = RX(W, W - M - vw - lw, lw); if (i === 2) { g.fillStyle = '#e7e4df'; g.fillRect(vx, y, vw, 50) } g.strokeStyle = '#b9b3aa'; g.strokeRect(vx, y, vw, 50);
+        cellText(g, k, kx, y, lw, 50, { size: 19, bold: true, align: 'end' }); cellText(g, v, vx, y, vw, 50, { size: 19, bold: true, align: 'center' }); y += 50
+      });
+    }
+    cellText(g, tr('pageN', p + 1, N), M, H - 50, W - 2 * M, 30, { size: 16, color: '#6b655d', align: 'center', pad: 0 });
+    pages.push(c)
+  }
+  return pages
+}
+async function addCanvas(out, c) { const im = await out.embedJpg(await bytesOf(c.toDataURL('image/jpeg', 0.88))), land = c.width > c.height, sz = land ? [841.89, 595.28] : [595.28, 841.89], pg = out.addPage(sz); pg.drawImage(im, { x: 0, y: 0, width: sz[0], height: sz[1] }) }
+async function addForm(out, F) {
+  if (F.type === 'pdf') { const src = await PDFLib.PDFDocument.load(await bytesOf(F.data), { ignoreEncryption: true }); (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p)); return }
+  const bytes = await bytesOf(F.data), im = F.data.startsWith('data:image/png') ? await out.embedPng(bytes) : await out.embedJpg(bytes), pg = out.addPage([595.28, 841.89]), k = Math.min(555 / im.width, 800 / im.height);
+  pg.drawImage(im, { x: (595.28 - im.width * k) / 2, y: (841.89 - im.height * k) / 2, width: im.width * k, height: im.height * k })
+}
+async function getForm(t) { if (!t.hasForm) return null; try { const s = await getDoc(doc(db, 'forms', t.id)); return s.exists() ? s.data() : null } catch { return null } }
+async function savePdf(out, name) { const b = new Blob([await out.save()], { type: 'application/pdf' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 3000) }
+async function tripPdf(t) {
+  try {
+    setMsg('aMsg', '', tr('pdfWorking', 1, 1)); await loadPdfLib(); const out = await PDFLib.PDFDocument.create(), F = await getForm(t);
+    await addCanvas(out, await tripSheet(t, F)); if (F) await addForm(out, F);
+    await savePdf(out, 'TripLog' + String(t.req || t.ref).replace(/[^\w-]+/g, '') + '.pdf'); setMsg('aMsg', 'ok', tr('pdfDone'))
+  } catch (e) { setMsg('aMsg', 'err', tr('pdfFail', e.message || e)) }
+}
+$('aTable').addEventListener('click', e => { const b = e.target.closest('button[data-pdf]'); if (!b) return; const t = adminTrips().find(x => x.id === b.dataset.pdf); if (t) tripPdf(t) });
+$('pdfMonth').addEventListener('click', async () => {
+  const L = adminTrips(); if (!L.length) return setMsg('aMsg', 'err', tr('pdfNone'));
+  const btn = $('pdfMonth'); btn.disabled = true;
+  try {
+    await loadPdfLib(); const out = await PDFLib.PDFDocument.create();
+    for (const c of statementPages(L)) await addCanvas(out, c);
+    for (let i = 0; i < L.length; i++) { setMsg('aMsg', '', tr('pdfWorking', i + 1, L.length)); const F = await getForm(L[i]); await addCanvas(out, await tripSheet(L[i], F)); if (F) await addForm(out, F) }
+    await savePdf(out, 'TripPack' + $('aMonth').value + '.pdf'); setMsg('aMsg', 'ok', tr('pdfDone'))
+  } catch (e) { setMsg('aMsg', 'err', tr('pdfFail', e.message || e)) } finally { btn.disabled = false }
+});
 
 /* ---------- prices ---------- */
 // Firestore can't hold nested arrays, so rows are stored as objects.
