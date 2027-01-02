@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js?v=23';
+import { firebaseConfig } from './config.js?v=24';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, updatePassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { DEFAULT_PRICES } from './prices.js?v=23';
-import { DICT, CENTER_EN } from './i18n.js?v=23';
+import { DEFAULT_PRICES } from './prices.js?v=24';
+import { DICT, CENTER_EN } from './i18n.js?v=24';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -140,6 +140,21 @@ function compute(t, PP = P) {
   out.extraH = Math.max(0, Math.ceil(out.hours - 8 - 1e-9)); out.extra = out.extraH * (PP.extraHour?.[ty] || 0);
   out.afterH = +t.after || 0; out.after = out.afterH * (hr ? hr[2 + ty] : 0); out.total = out.base + out.extra + out.after; return out
 }
+let GPS = ls.get('ohf_gps', {});
+if (GPS.start && Date.now() - GPS.start.at > 36 * 3600e3) GPS = {};
+const hm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') };
+const mapUrl = g => 'https://maps.google.com/?q=' + g.lat + ',' + g.lng;
+const gpsCell = t => { const g = t.gps || {}; return g.start || g.end ? [['gpsStartL', g.start], ['gpsEndL', g.end]].map(([k, v]) => v ? `<a class="lk" href="${esc(mapUrl(v))}" target="_blank" rel="noopener">📍 ${esc(tr(k))} ${esc(hm(v.at))}</a>` : `<span class="tag warn">${esc(tr(k))}: —</span>`).join(' ') : `<span class="tag warn">${esc(tr('gpsNone'))}</span>` };
+const gpsTxt = t => { const g = t.gps || {}; const f = v => v ? hm(v.at) + ' – \u2066' + v.lat + ', ' + v.lng + ' (±' + v.acc + ' m)\u2069' : '—'; return g.start || g.end ? tr('gpsStartL') + ': ' + f(g.start) + '\n' + tr('gpsEndL') + ': ' + f(g.end) : tr('gpsNone') };
+function drawGps() { const f = g => g ? tr('gpsAt', hm(g.at), g.acc) : '—'; $('gpsNote').textContent = tr('gpsStartL') + ': ' + f(GPS.start) + '   ·   ' + tr('gpsEndL') + ': ' + f(GPS.end); $('gpsNote').className = 'note' }
+function fix() { return new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error(tr('gpsNo'))); navigator.geolocation.getCurrentPosition(p => res({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), at: Date.now() }), e => rej(new Error(e.code === 1 ? tr('gpsDenied') : tr('gpsNo'))), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }) }) }
+async function takeGps(which) {
+  const b = $(which === 'start' ? 'gpsStart' : 'gpsEnd'); b.disabled = true; $('gpsNote').textContent = tr('gpsWait');
+  try { const g = await fix(); GPS[which] = g; if (which === 'start') delete GPS.end; ls.set('ohf_gps', GPS); if (which === 'start' && !$('t1').value) $('t1').value = hm(g.at); if (which === 'end' && !$('t2').value) $('t2').value = hm(g.at); drawGps(); calc() }
+  catch (e) { $('gpsNote').textContent = e.message; $('gpsNote').className = 'msg err' } finally { b.disabled = false }
+}
+$('gpsStart').addEventListener('click', () => takeGps('start')); $('gpsEnd').addEventListener('click', () => takeGps('end'));
+drawGps();
 function formTrip() { return { req: $('req').value.trim(), date: $('date').value, emp: $('emp').value.trim(), prog: normCode($('prog').value), pcode: normCode($('pcode').value), ctype: +$('ctype').value, carNo: $('carNo').value.trim(), driver: $('driver').value.trim(), dPhone: $('dPhone').value.trim(), fromPl: $('fromPl').value.trim(), toPl: $('toPl').value.trim(), t1: $('t1').value, t2: $('t2').value, o1: $('o1').value, o2: $('o2').value, mode: $('mode').value, after: +$('after').value || 0, places: picked.map(i => ({ c: P.dest[i][0], n: P.dest[i][1] })), sameArea: $('sameArea').checked, notes: $('notes').value.trim() } }
 function calc() {
   const c = compute(formTrip()); $('total').textContent = money(c.total); $('sup').textContent = tr('supBy', P.supplier || '');
@@ -186,7 +201,7 @@ $('tripForm').addEventListener('submit', async e => {
   if (!ePad.inked) return err(tr('needEsig'));
   if (!dPad.inked) return err(tr('needSig'));
   const c = compute(t), ref = 'TR-' + t.date.slice(2).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
-  const trip = { ...t, ref, month: t.date.slice(0, 7), email: ME.email, cost: Math.round(c.total), why: c.why, esig: ePad.data(), sig: dPad.data(), created: Date.now(), status: 'new', hasForm: !!FORM };
+  const trip = { ...t, gps: { start: GPS.start || null, end: GPS.end || null }, ref, month: t.date.slice(0, 7), email: ME.email, cost: Math.round(c.total), why: c.why, esig: ePad.data(), sig: dPad.data(), created: Date.now(), status: 'new', hasForm: !!FORM };
   if (pickedBk) { trip.booking = pickedBk.id; if (!FORM && pickedBk.hasForm) { trip.hasForm = true; trip.formId = pickedBk.id; trip.autoCheck = judge(trip, { bill: pickedBk.bill, date: pickedBk.date, car: +pickedBk.ctype === 2 ? 'Microbus' : 'Limousine', t1: pickedBk.t1, t2: pickedBk.t2 }) } }
   $('save').disabled = true;
   // both writes are issued at once so that, offline, both are queued on the device
@@ -194,6 +209,7 @@ $('tripForm').addEventListener('submit', async e => {
   const res = await Promise.race([w.then(() => 'ok', e => e), new Promise(r => setTimeout(() => r('queued'), 5000))]);
   $('save').disabled = false;
   if (res !== 'ok' && res !== 'queued') return err(tr('saveFail', res.code || res.message || res));
+  GPS = {}; ls.set('ohf_gps', GPS); drawGps();
   if (res === 'queued') w.catch(e2 => setMsg('msg', 'err', tr('saveLate', trip.ref, e2.code || e2.message || e2)));
   setMsg('msg', 'ok', res === 'ok' ? tr('savedOk') : tr('savedQ'));
   showReceipt(trip);
@@ -260,7 +276,7 @@ function drawAdmin() {
   const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), byT = [0, 1, 2].map(i => L.filter(t => +t.ctype === i).reduce((s, t) => s + t.calc.total, 0));
   $('aFigs').innerHTML = [[tr('figCount'), L.length], [tr('figTot'), money(tot)], [tr('figVat'), money(tot * 1.14)], [tr('figNoForm'), L.filter(t => !t.hasForm).length], [tr('figUnchecked'), L.filter(t => t.hasForm && !t.formCheck).length], [tr('figBad'), L.filter(t => t.formCheck === 'bad').length], [tyName(0), fmt(byT[0])], [tyName(1), fmt(byT[1])], [tyName(2), fmt(byT[2])]].map(fig).join('');
   const img = (s, l, t) => typeof s === 'string' && s.startsWith('data:image/') ? '<span class="note">' + esc(l) + '</span><img class="sigimg" alt="' + esc(l) + '" data-cap="' + esc(l + ' – ' + t.ref + (t.req ? ' / ' + t.req : '')) + '" src="' + esc(s) + '">' : '';
-  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span>${t.booking ? '' : `<br><span class="tag warn">${esc(tr('noBk'))}</span>`}</td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}${t.dPhone ? ' – <span dir="ltr">' + esc(t.dPhone) + '</span>' : ''}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.fromPl || t.toPl ? '<br><span class="note">' + esc([t.fromPl, t.toPl].filter(Boolean).join(' ← ')) + '</span>' : ''}${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `${chkTag(t)}<br><button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td><button class="lk" data-pdf="${esc(t.id)}">${esc(tr('pdfOne'))}</button>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
+  $('aTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span>${t.booking ? '' : `<br><span class="tag warn">${esc(tr('noBk'))}</span>`}<br>${gpsCell(t)}</td><td>${esc(t.emp)}<br><span class="note">${esc(t.prog)}${t.pcode ? ' – ' + esc(t.pcode) : ''}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}${t.dPhone ? ' – <span dir="ltr">' + esc(t.dPhone) + '</span>' : ''}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span>${t.fromPl || t.toPl ? '<br><span class="note">' + esc([t.fromPl, t.toPl].filter(Boolean).join(' ← ')) + '</span>' : ''}${t.o1 && t.o2 ? '<br><span class="note">' + esc(+t.o2 - +t.o1) + ' ' + esc(tr('km')) + '</span>' : ''}</td><td class="n"><b>${esc(fmt(t.calc.total))}</b><br><span class="note">${esc(t.calc.why)}</span></td><td>${img(t.esig, tr('sigEmp') + ': ' + (t.emp || ''), t)}${img(t.sig, tr('sigDrv') + ': ' + (t.driver || ''), t)}</td><td>${t.hasForm ? `${chkTag(t)}<br><button class="lk" data-form="${esc(t.id)}">${esc(tr('viewForm'))}</button>` : `<span class="tag bad">${esc(tr('noForm'))}</span>`}${ROLE === 'admin' ? `<br><button class="lk" data-attach="${esc(t.id)}">${esc(tr(t.hasForm ? 'replaceForm' : 'attachForm'))}</button>` : ''}</td><td>${stTag(t)}</td><td><button class="lk" data-pdf="${esc(t.id)}">${esc(tr('pdfOne'))}</button>${ROLE === 'admin' ? `<button class="lk" data-rev="${esc(t.id)}">${esc(tr(t.status === 'reviewed' ? 'unRev' : 'markRev'))}</button><button class="lk" data-del="${esc(t.id)}">${esc(tr('del'))}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="11">${esc(tr('noTrips'))}</td></tr>`;
   labelCells($('aTable'))
 }
 $('aTable').addEventListener('click', e => { const im = e.target.closest('img.sigimg'); if (!im) return; $('sigBig').src = im.src; $('sigCap').textContent = im.dataset.cap || ''; $('sigView').hidden = false });
@@ -337,7 +353,7 @@ $('expAll').addEventListener('click', () => {
   const L = adminTrips(), mo = perLabel();
   saveXlsx('TripLog' + perFile() + '.xlsx', {
     title: tr('logTitle', mo), sub: tr('tripsN', L.length), head: tr('csvAll'),
-    rows: L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.dPhone || '', t.fromPl || '', t.t1, t.toPl || '', t.t2, t.o1 ? +t.o1 : '', t.o2 ? +t.o2 : '', km(t), placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, t.hasForm ? '✓' : tr('noForm'), chkTxt(t), t.formCheckNote || '', tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes]),
+    rows: L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.dPhone || '', t.fromPl || '', t.t1, t.toPl || '', t.t2, t.o1 ? +t.o1 : '', t.o2 ? +t.o2 : '', km(t), placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, t.hasForm ? '✓' : tr('noForm'), chkTxt(t), t.formCheckNote || '', tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes, t.gps && t.gps.start ? mapUrl(t.gps.start) : '', t.gps && t.gps.end ? mapUrl(t.gps.end) : '']),
     widths: [11, 16, 11, 20, 26, 14, 16, 14, 11, 16, 14, 22, 7, 22, 7, 10, 10, 9, 30, 10, 10, 12, 11, 30, 11, 15, 24, 12, 24], wrap: [4, 12, 14, 19, 24, 27, 29], money: [20, 21, 22, 23]
   })
 });
@@ -383,7 +399,7 @@ async function tripSheet(t, F) {
   cellText(g, tr('logSheet'), M, 110, W - 2 * M, 60, { size: 40, bold: true, align: 'center', pad: 0 });
   g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(W / 2 - 190, 180, 380, 56); cellText(g, t.ref, W / 2 - 190, 180, 380, 56, { size: 28, bold: true, align: 'center' });
   // details table
-  const rows = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('emp'), t.emp], [tr('prog'), iso(t.prog) || '—'], [tr('pcode'), iso(t.pcode) || '—'], [tr('ctype'), tyName(t.ctype)], [tr('carNo'), iso(t.carNo) || '—'], [tr('driver'), t.driver], ...(t.dPhone ? [[tr('dPhone'), t.dPhone]] : []), [tr('ptStart'), [t.fromPl, t.t1].filter(Boolean).join(' – ')], [tr('ptEnd'), [t.toPl, t.t2].filter(Boolean).join(' – ')], [tr('dur'), tr('hrs', c0.hours.toFixed(1))]];
+  const rows = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('emp'), t.emp], [tr('prog'), iso(t.prog) || '—'], [tr('pcode'), iso(t.pcode) || '—'], [tr('ctype'), tyName(t.ctype)], [tr('carNo'), iso(t.carNo) || '—'], [tr('driver'), t.driver], ...(t.dPhone ? [[tr('dPhone'), t.dPhone]] : []), [tr('ptStart'), [t.fromPl, t.t1].filter(Boolean).join(' – ')], [tr('ptEnd'), [t.toPl, t.t2].filter(Boolean).join(' – ')], [tr('dur'), tr('hrs', c0.hours.toFixed(1))], [tr('gpsH'), gpsTxt(t)]];
   if (t.o1 || t.o2) rows.push([tr('o1'), t.o1 || '—'], [tr('o2'), t.o2 || '—'], [tr('distance'), km(t) !== '' ? km(t) + ' ' + tr('km') : '—']);
   rows.push([tr('modeH'), tr(t.mode === 'hour' ? 'modeHour' : 'modeDay')]);
   if (t.mode !== 'hour') { rows.push([tr('thPl'), (t.places || []).map(p => p.n + ' (' + cName(p.c) + ')').join(tr('sep'))]); if ((t.places || []).length > 1) rows.push([tr('sameAreaL'), tr(t.sameArea ? 'yes' : 'no')]); if (+t.after) rows.push([tr('after'), t.after]) }
@@ -681,7 +697,7 @@ let wkUnsub = [];
 function subWeek() {
   wkUnsub.forEach(f => f()); wkUnsub = []; const s = weekStart($('wkDate').value || today()), e = addDays(s, 6); $('wkDate').value = s;
   wkUnsub.push(onSnapshot(query(collection(db, 'bookings'), where('date', '>=', s), where('date', '<=', e)), q => { wkBk = q.docs.map(d => ({ id: d.id, ...d.data() })); drawWeek() }, () => setMsg('bkMsg', 'err', tr('readFail'))));
-  if (ROLE === 'admin' || ROLE === 'viewer') wkUnsub.push(onSnapshot(query(collection(db, 'trips'), where('date', '>=', s), where('date', '<=', e)), q => { wkTrips = q.docs.map(d => ({ id: d.id, ...d.data() })); drawWeek() }, () => { }));
+  if (ROLE === 'admin' || ROLE === 'viewer' || ROLE === 'company') wkUnsub.push(onSnapshot(query(collection(db, 'trips'), where('date', '>=', s), where('date', '<=', e)), q => { wkTrips = q.docs.map(d => ({ id: d.id, ...d.data() })); drawWeek() }, () => { }));
   unsub.push(() => wkUnsub.forEach(f => f()));
 }
 $('wkDate').addEventListener('change', () => { if (ME) subWeek() });
@@ -695,11 +711,11 @@ function drawWeek() {
   const L = bkSorted(), staff = ROLE !== 'company', td = today();
   const miss = staff ? L.filter(b => b.date < td && !bkTrip(b)).length : 0;
   $('bkFigs').innerHTML = [[tr('figBk'), L.length], [tr('figBkNew'), L.filter(b => b.status !== 'confirmed').length], ...(staff ? [[tr('figBkMiss'), miss], [tr('figBkEmp'), L.filter(b => !b.email).length]] : [])].map(fig).join('');
-  $('bkTable').tHead.rows[0].cells[8].hidden = !staff;
+  $('bkTable').tHead.rows[0].cells[8].hidden = false;
   $('bkTable').tBodies[0].innerHTML = L.map(b => {
-    const t = staff ? bkTrip(b) : null, co = b.status === 'confirmed' ? `<span class="tag ok">${esc(tr('bkOk'))}</span><br><span class="note">${esc(tr('driver'))}: ${esc([b.driver, b.dPhone].filter(Boolean).join(' – ') || '—')}<br>${esc(tr('carNo'))}: ${esc(b.carNo || '—')}</span>${b.companyNote ? '<br><span class="note">' + esc(b.companyNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('bkNew'))}</span>`;
-    const tl = t ? `<span class="tag ok">${esc(tr('bkLogged'))}</span><br><span class="note">${esc(t.ref)}</span>` : b.date < td ? `<span class="tag bad">${esc(tr('bkMissed'))}</span>` : `<span class="note">${esc(tr('bkNotLogged'))}</span>`;
-    return `<tr><td class="n">${esc(dayName(b.date))}<br><span class="note">${esc(b.date)}</span></td><td>${esc(b.bill)}</td><td>${b.emp ? esc(b.emp) : `<span class="tag bad">${esc(tr('bkNeedEmp'))}</span>`}${b.pass ? '<br><span class="note">' + esc(b.pass) + '</span>' : ''}</td><td>${esc(b.from || '')}<br><span class="note" dir="ltr">${esc(b.t1 || '')}</span></td><td>${esc(b.to || '')}<br><span class="note" dir="ltr">${esc(b.t2 || '')}</span></td><td>${esc(b.dest || '')}${b.purpose ? '<br><span class="note">' + esc(b.purpose) + '</span>' : ''}</td><td>${esc(tyName(b.ctype))}</td><td>${co}</td><td${staff ? '' : ' hidden'}>${tl}</td><td>${b.hasForm ? `<button class="lk" data-bkform="${esc(b.id)}">${esc(tr('bkForm'))}</button>` : ''}${ROLE === 'admin' || ROLE === 'company' ? `<button class="lk" data-bkedit="${esc(b.id)}">${esc(tr(ROLE === 'company' && b.status !== 'confirmed' ? 'bkConfirm' : 'edit'))}</button>` : ''}</td></tr>`
+    const t = bkTrip(b), co = b.status === 'confirmed' ? `<span class="tag ok">${esc(tr('bkOk'))}</span><br><span class="note">${esc(tr('driver'))}: ${esc([b.driver, b.dPhone].filter(Boolean).join(' – ') || '—')}<br>${esc(tr('carNo'))}: ${esc(b.carNo || '—')}</span>${b.companyNote ? '<br><span class="note">' + esc(b.companyNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('bkNew'))}</span>`;
+    const tl = t ? `<span class="tag ok">${esc(tr('bkLogged'))}</span><br><span class="note">${esc(t.ref)}</span><br><button class="lk" data-bktrip="${esc(t.id)}">${esc(tr('bkTripPdf'))}</button>` : b.date < td ? `<span class="tag bad">${esc(tr('bkMissed'))}</span>` : `<span class="note">${esc(tr('bkNotLogged'))}</span>`;
+    return `<tr><td class="n">${esc(dayName(b.date))}<br><span class="note">${esc(b.date)}</span></td><td>${esc(b.bill)}</td><td>${b.emp ? esc(b.emp) : `<span class="tag bad">${esc(tr('bkNeedEmp'))}</span>`}${b.pass ? '<br><span class="note">' + esc(b.pass) + '</span>' : ''}</td><td>${esc(b.from || '')}<br><span class="note" dir="ltr">${esc(b.t1 || '')}</span></td><td>${esc(b.to || '')}<br><span class="note" dir="ltr">${esc(b.t2 || '')}</span></td><td>${esc(b.dest || '')}${b.purpose ? '<br><span class="note">' + esc(b.purpose) + '</span>' : ''}</td><td>${esc(tyName(b.ctype))}</td><td>${co}</td><td>${tl}</td><td>${b.hasForm ? `<button class="lk" data-bkform="${esc(b.id)}">${esc(tr('bkForm'))}</button>` : ''}${ROLE === 'admin' || ROLE === 'company' ? `<button class="lk" data-bkedit="${esc(b.id)}">${esc(tr(ROLE === 'company' && b.status !== 'confirmed' ? 'bkConfirm' : 'edit'))}</button>` : ''}</td></tr>`
   }).join('') || `<tr><td colspan="10">${esc(tr('bkNone'))}</td></tr>`;
   labelCells($('bkTable'))
 }
@@ -749,7 +765,10 @@ $('bkAdd').addEventListener('click', () => openBk(null));
 $('bkClose').addEventListener('click', () => $('bkEdit').hidden = true);
 $('bkEdit').addEventListener('click', e => { if (e.target === $('bkEdit')) $('bkEdit').hidden = true });
 $('bkTable').addEventListener('click', async e => {
-  const ed = e.target.closest('button[data-bkedit]'), fm = e.target.closest('button[data-bkform]');
+  const ed = e.target.closest('button[data-bkedit]'), fm = e.target.closest('button[data-bkform]'), tp = e.target.closest('button[data-bktrip]');
+  if (tp) { const t = wkTrips.find(x => x.id === tp.dataset.bktrip); if (!t) return; tp.disabled = true; setMsg('bkMsg', '', tr('pdfWorking', 1, 1));
+    try { await loadPdfLib(); const out = await PDFLib.PDFDocument.create(), F = await getForm(t); await addCanvas(out, await tripSheet(t, F)); if (F) await addForm(out, F); await savePdf(out, 'TripLog' + String(t.req || t.ref).replace(/[^\w-]+/g, '') + '.pdf'); setMsg('bkMsg', 'ok', tr('pdfDone')) }
+    catch (er) { setMsg('bkMsg', 'err', tr('pdfFail', er.message || er)) } finally { tp.disabled = false } return }
   if (ed) openBk(wkBk.find(b => b.id === ed.dataset.bkedit));
   if (fm) { const w = window.open('', '_blank'); try { const s = await getDoc(doc(db, 'forms', fm.dataset.bkform)); if (!s.exists()) throw 0; const u = URL.createObjectURL(await (await fetch(s.data().data)).blob()); if (w) w.location.href = u; else location.href = u } catch { if (w) w.close(); setMsg('bkMsg', 'err', tr('formLoad')) } }
 });

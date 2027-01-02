@@ -22,7 +22,7 @@ service cloud.firestore {
     }
     match /trips/{id} {
       allow create: if staff() && request.resource.data.email == myEmail();
-      allow read: if viewer() || (allowed() && resource.data.email == myEmail());
+      allow read: if viewer() || company() || (allowed() && resource.data.email == myEmail());
       allow update: if admin() || (viewer() && onlyKeys(['formCheck', 'formCheckNote', 'formCheckBy', 'formCheckAt', 'autoCheck']));
       allow delete: if admin();
     }

@@ -109,6 +109,9 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <label><span data-tx="o1"></span><input id="o1" type="number" inputmode="numeric" min="0"></label>
 <label><span data-tx="o2"></span><input id="o2" type="number" inputmode="numeric" min="0"></label>
 </div>
+<p class="note" style="margin:10px 0 4px" data-tx="gpsNote"></p>
+<div class="row"><button type="button" class="btn alt" id="gpsStart" data-tx="gpsStart"></button><button type="button" class="btn alt" id="gpsEnd" data-tx="gpsEnd"></button></div>
+<p class="note" id="gpsNote"></p>
 <p class="sub" data-tx="modeH"></p>
 <div class="f">
 <label><span data-tx="mode"></span><select id="mode"><option value="day" data-tx="modeDay"></option><option value="hour" data-tx="modeHour"></option></select></label>
@@ -284,6 +287,6 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <div class="row" style="margin-top:10px"><button class="btn" id="cmpOk" type="button" data-tx="cmpOk"></button><button class="btn alt" id="cmpBad" type="button" data-tx="cmpBad"></button></div></div>
 <p class="msg" id="cmpMsg"></p></div></div></div></div>
 <div id="sigView" hidden><p id="sigCap"></p><img id="sigBig" alt=""></div>
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>
