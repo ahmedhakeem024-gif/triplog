@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js?v=17';
+import { firebaseConfig } from './config.js?v=18';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, updatePassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { DEFAULT_PRICES } from './prices.js?v=17';
-import { DICT, CENTER_EN } from './i18n.js?v=17';
+import { DEFAULT_PRICES } from './prices.js?v=18';
+import { DICT, CENTER_EN } from './i18n.js?v=18';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -715,7 +715,7 @@ $('bkFiles').addEventListener('change', async e => {
       await setDoc(doc(db, 'forms', id), { ...F, email: B.email || ME.email, ref: id });
       await setDoc(doc(db, 'bookings', id), { ...old, ...B }); done++;
       if (B.date && (B.date < weekStart($('wkDate').value) || B.date > addDays(weekStart($('wkDate').value), 6))) { $('wkDate').value = weekStart(B.date); subWeek() }
-    } catch (err) { bad.push(f.name) }
+    } catch (err) { bad.push(f.name + (err === 'big' ? ' (' + tr('fileBig') + ')' : err === 'bad' ? ' (' + tr('fileBad') + ')' : '')) }
   }
   e.target.value = ''; setMsg('bkUpMsg', bad.length ? 'err' : 'ok', tr('bkUpDone', done) + (bad.length ? ' ' + tr('bkUpFail', bad.join(tr('sep'))) : ''))
 });
@@ -777,7 +777,7 @@ $('bkPdf').addEventListener('click', async () => {
 // trip form: pick one of my bookings to fill in the details
 function fillPick() {
   if (!ME || ROLE === 'company') { $('pickBox').hidden = true; return }
-  const used = new Set(mine.map(t => t.booking).filter(Boolean)), lo = addDays(today(), -10), hi = addDays(today(), 7);
+  const used = new Set(mine.map(t => t.booking).filter(Boolean)), lo = addDays(today(), -60), hi = addDays(today(), 14);
   const L = myBk.filter(b => (b.date >= lo && b.date <= hi && !used.has(b.id)) || b.id === pickedBk?.id).sort((x, y) => x.date.localeCompare(y.date));
   $('pickBox').hidden = !L.length && !pickedBk;
   const keep = pickedBk?.id || '';

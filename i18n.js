@@ -19,7 +19,7 @@ export const DICT = {
 
     tripH: 'بيانات المأمورية',
     req: 'رقم طلب السيارة على السيستم (Bill)', reqPh: 'مثال: 7828', date: 'التاريخ', emp: 'اسم الموظف',
-    uAlias: 'الاسم في سيستم الطلبات (عربي أو إنجليزي)', uAliasPh: 'مثال: Ahmed Abdelhakeem، أحمد عبد الحكيم', updated: 'تم تحديث بيانات {0}.', billLinked: 'تم ربط المأمورية بالحجز رقم {0} وملء بياناته.',
+    uAlias: 'الاسم في سيستم الطلبات (عربي أو إنجليزي)', uAliasPh: 'مثال: Ahmed Abdelhakeem، أحمد عبد الحكيم', updated: 'تم تحديث بيانات {0}.', fileBig: 'الملف أكبر من 650 كيلو', fileBad: 'الملف مش PDF أو صورة سليمة', billLinked: 'تم ربط المأمورية بالحجز رقم {0} وملء بياناته.',
     prog: 'كود المشروع', pcode: 'كود المانح (Grant)',
     aPeriod: 'الفترة', perMonth: 'الشهر كله', perH1: 'النصف الأول (1–15)', perH2: 'النصف الثاني (16–آخر الشهر)', aProg: 'كود المشروع', allProg: 'كل المشروعات',
     payReq: 'طلب صرف (Payment Request)', payDone: 'تم تحميل طلب الصرف ({0} مشروع)، ومع كل طلب كشف المأموريات بتاعه.',
@@ -167,7 +167,7 @@ export const DICT = {
 
     tripH: 'Trip details',
     req: 'Car request number in the system (Bill)', reqPh: 'e.g. 7828', date: 'Date', emp: 'Employee name',
-    uAlias: 'Name in the request system (Arabic or English)', uAliasPh: 'e.g. Ahmed Abdelhakeem, أحمد عبد الحكيم', updated: '{0} updated.', billLinked: 'Trip linked to booking {0} and filled in.',
+    uAlias: 'Name in the request system (Arabic or English)', uAliasPh: 'e.g. Ahmed Abdelhakeem, أحمد عبد الحكيم', updated: '{0} updated.', fileBig: 'file larger than 650 KB', fileBad: 'not a valid PDF or image', billLinked: 'Trip linked to booking {0} and filled in.',
     prog: 'Project code', pcode: 'Grant code',
     aPeriod: 'Period', perMonth: 'Whole month', perH1: 'First half (1–15)', perH2: 'Second half (16–end)', aProg: 'Project code', allProg: 'All projects',
     payReq: 'Payment Request', payDone: 'Payment request downloaded ({0} project(s)), each followed by its trip statement.',
