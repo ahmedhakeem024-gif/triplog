@@ -1,10 +1,10 @@
 {
- "name": "خط سير السيارات – مؤسسة أم حبيبة",
- "short_name": "خط السير",
+ "name": "OHF Trip Log",
+ "short_name": "OHF Trip Log",
  "start_url": "./",
  "display": "standalone",
- "dir": "rtl",
- "lang": "ar",
+ "dir": "ltr",
+ "lang": "en",
  "background_color": "#e7e4df",
  "theme_color": "#141210",
  "icons": [
