@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function myEmail() { return request.auth.token.email.lower(); }
+    function signedIn() { return request.auth != null && (request.auth.token.email_verified == true
+                          || request.auth.token.firebase.sign_in_provider == 'password'); }
+    function me() { return /databases/$(database)/documents/allowed/$(myEmail()); }
+    function allowed() { return signedIn() && exists(me()); }
+    function role() { return get(me()).data.role; }
+    function admin() { return allowed() && role() == 'admin'; }
+    function viewer() { return allowed() && role() in ['admin', 'viewer']; }
+    function company() { return allowed() && role() == 'company'; }
+    function staff() { return allowed() && role() != 'company'; }
+    function onlyKeys(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    match /allowed/{email} { allow read: if signedIn() && (email == myEmail() || admin()); allow write: if admin(); }
+    match /config/{d} { allow read: if allowed(); allow write: if admin(); }
+    match /forms/{id} {
+      allow create: if admin() || (staff() && request.resource.data.email == myEmail());
+      allow read: if viewer() || (company() && id.matches('BK.*')) || (allowed() && resource.data.email == myEmail());
+      allow update, delete: if admin();
+    }
+    match /trips/{id} {
+      allow create: if staff() && request.resource.data.email == myEmail();
+      allow read: if viewer() || (allowed() && resource.data.email == myEmail());
+      allow update: if admin() || (viewer() && onlyKeys(['formCheck', 'formCheckNote', 'formCheckBy', 'formCheckAt', 'autoCheck']));
+      allow delete: if admin();
+    }
+    match /bookings/{id} {
+      allow read: if viewer() || company() || (allowed() && resource.data.email == myEmail());
+      allow create, delete: if admin();
+      allow update: if admin() || (company() && onlyKeys(['status', 'driver', 'dPhone', 'carNo', 'companyNote', 'confirmedBy', 'confirmedAt']));
+    }
+  }
+}

@@ -89,8 +89,8 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <label><span data-tx="req"></span><input id="req" required data-ph="reqPh"></label>
 <label><span data-tx="date"></span><input id="date" type="date" required></label>
 <label><span data-tx="emp"></span><input id="emp" required></label>
-<label><span data-tx="prog"></span><input id="prog"></label>
-<label><span data-tx="pcode"></span><input id="pcode" placeholder="OH_CSCB / HH26"></label>
+<label><span data-tx="prog"></span><input id="prog" dir="ltr" placeholder="OH_CSCB"></label>
+<label><span data-tx="pcode"></span><input id="pcode" dir="ltr" placeholder="HH26"></label>
 </div>
 <p class="sub" data-tx="carH"></p>
 <div class="f">
@@ -155,6 +155,7 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <div class="bar">
 <label><span data-tx="month"></span><input id="month" type="month"></label>
 </div>
+<p class="msg err" id="myPend" hidden></p>
 <p class="note" style="margin-top:0" data-tx="mineNote"></p>
 <div class="figs" id="myFigs"></div>
 <div class="scroll"><table class="stack" id="myTable"><thead><tr><th data-tx="thDate"></th><th data-tx="thRef"></th><th data-tx="thCar"></th><th data-tx="thPl"></th><th data-tx="thTime"></th><th data-tx="thCost"></th><th data-tx="thSt"></th><th></th></tr></thead><tbody></tbody></table></div>
@@ -190,10 +191,13 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 </div>
 <div class="bar">
 <label><span data-tx="month"></span><input id="aMonth" type="month"></label>
+<label><span data-tx="aPeriod"></span><select id="aPeriod"><option value="" data-tx="perMonth"></option><option value="h1" data-tx="perH1"></option><option value="h2" data-tx="perH2"></option></select></label>
+<label><span data-tx="aProg"></span><select id="aProg"><option value=""></option></select></label>
 <label><span data-tx="search"></span><input id="aq" type="search" data-ph="searchPh"></label>
 <button class="btn alt" id="expAll" type="button" data-tx="expAll"></button>
 <button class="btn" id="expCo" type="button" data-tx="expCo"></button>
 <button class="btn alt" id="pdfMonth" type="button" data-tx="pdfMonth"></button>
+<button class="btn" id="payReq" type="button" data-tx="payReq"></button>
 <button class="btn alt" id="ocrAll" type="button" data-tx="ocrAll"></button>
 </div>
 <div class="figs" id="aFigs"></div>
@@ -201,6 +205,13 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <div class="scroll"><table class="stack" id="aTable"><thead><tr><th data-tx="thDate"></th><th data-tx="thRef"></th><th data-tx="thEmp"></th><th data-tx="thCar"></th><th data-tx="thPl"></th><th data-tx="thTime"></th><th data-tx="thCost"></th><th data-tx="thSigs"></th><th data-tx="thForm"></th><th data-tx="thSt"></th><th></th></tr></thead><tbody></tbody></table></div>
 <p class="msg" id="aMsg"></p>
 
+<div class="pan" id="payeePanel" style="margin-top:18px">
+<h2 data-tx="pyH"></h2>
+<p class="note" style="margin-top:0" data-tx="pyNote"></p>
+<div class="f"><label><span data-tx="py_payee"></span><input id="py_payee" dir="ltr"></label><label><span data-tx="py_bank"></span><input id="py_bank" dir="ltr"></label><label><span data-tx="py_acct"></span><input id="py_acct" dir="ltr"></label><label><span data-tx="py_iban"></span><input id="py_iban" dir="ltr"></label><label><span data-tx="py_addr"></span><input id="py_addr" dir="ltr"></label><label><span data-tx="py_swift"></span><input id="py_swift" dir="ltr"></label><label><span data-tx="py_acctName"></span><input id="py_acctName" dir="ltr"></label><label><span data-tx="py_bline"></span><input id="py_bline" dir="ltr"></label><label><span data-tx="py_cost"></span><input id="py_cost" dir="ltr"></label><label><span data-tx="py_vat"></span><input id="py_vat" type="number" step="0.01"></label><label><span data-tx="py_wht"></span><input id="py_wht" type="number" step="0.01"></label></div>
+<div class="row" style="margin-top:10px"><button class="btn" id="pySave" type="button" data-tx="pySaveB"></button></div>
+<p class="msg" id="pyMsg"></p>
+</div>
 <div class="pan" id="pricesPanel" style="margin-top:18px">
 <h2 data-tx="pricesH"></h2>
 <p class="note" id="priceNote" style="margin-top:0" data-tx="priceNote"></p>

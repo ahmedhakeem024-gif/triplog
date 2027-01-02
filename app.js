@@ -71,20 +71,21 @@ function showLogin(on) { $('t-login').hidden = !on; $('nav').hidden = on; if (on
 
 function start() {
   const canView = ROLE === 'admin' || ROLE === 'viewer';
-  $('adminTab').hidden = !canView; $('usersPanel').hidden = ROLE !== 'admin'; $('pricesPanel').hidden = ROLE !== 'admin';
+  $('adminTab').hidden = !canView; $('usersPanel').hidden = ROLE !== 'admin'; $('pricesPanel').hidden = ROLE !== 'admin'; $('payeePanel').hidden = ROLE !== 'admin'; $('payReq').hidden = ROLE !== 'admin' && ROLE !== 'viewer';
   const co = ROLE === 'company', noTrips = co || ROLE === 'viewer'; $('newTab').hidden = noTrips; $('mineTab').hidden = noTrips; $('bookTab').hidden = !(canView || co);
   $('bkUpPanel').hidden = ROLE !== 'admin'; $('bkAdd').hidden = ROLE !== 'admin';
   $('emp').value = ME.name; $('prog').value = $('prog').value || S.prog || ''; $('pcode').value = $('pcode').value || S.code || '';
   $('who').textContent = whoLine();
   unsub.push(onSnapshot(doc(db, 'config', 'prices'), s => { if (s.exists()) { const Q = fromDoc(s.data()); if (Q.dest.length) P = Q } fillCenters(); drawPrices(); calc(); drawAdmin() }, () => { }));
-  unsub.push(onSnapshot(query(collection(db, 'trips'), where('email', '==', ME.email)), s => { mine = s.docs.map(d => ({ id: d.id, ...d.data() })); drawMine(); fillPick() }, () => { }));
+  unsub.push(onSnapshot(query(collection(db, 'trips'), where('email', '==', ME.email)), { includeMetadataChanges: true }, s => { mine = s.docs.map(d => ({ id: d.id, ...d.data(), _pend: !!(d.metadata && d.metadata.hasPendingWrites) })); drawMine(); fillPick() }, () => { }));
+  unsub.push(onSnapshot(doc(db, 'config', 'payee'), s => { PAYEE = s.exists() ? s.data() : {}; fillPayee() }, () => { }));
   if (ROLE === 'admin') unsub.push(onSnapshot(collection(db, 'allowed'), s => { users = s.docs.map(d => ({ id: d.id, ...d.data() })); drawUsers() }, () => { }));
   if (canView) subMonth();
   if (canView || co) subWeek();
   if (!co) unsub.push(onSnapshot(query(collection(db, 'bookings'), where('email', '==', ME.email)), s => { myBk = s.docs.map(d => ({ id: d.id, ...d.data() })); fillPick() }, () => { }));
 }
-let monthUnsub = null;
-function subMonth() { if (monthUnsub) monthUnsub(); monthUnsub = onSnapshot(query(collection(db, 'trips'), where('month', '==', $('aMonth').value)), s => { pool = s.docs.map(d => ({ id: d.id, ...d.data() })); drawAdmin() }, () => setMsg('aMsg', 'err', tr('readFail'))); unsub.push(() => monthUnsub && monthUnsub()) }
+let monthUnsub = null, PAYEE = {};
+function subMonth() { if (monthUnsub) monthUnsub(); monthUnsub = onSnapshot(query(collection(db, 'trips'), where('month', '==', $('aMonth').value)), s => { pool = s.docs.map(d => ({ id: d.id, ...d.data() })); fillProgs(); drawAdmin() }, () => setMsg('aMsg', 'err', tr('readFail'))); unsub.push(() => monthUnsub && monthUnsub()) }
 
 const whoLine = () => ME.name + ' – ' + ME.email + (ROLE === 'admin' ? tr('roleTag') : ROLE === 'viewer' ? tr('viewTag') : ROLE === 'company' ? tr('coTag') : '');
 /* ---------- tabs & settings ---------- */
@@ -139,7 +140,7 @@ function compute(t, PP = P) {
   out.extraH = Math.max(0, Math.ceil(out.hours - 8 - 1e-9)); out.extra = out.extraH * (PP.extraHour?.[ty] || 0);
   out.afterH = +t.after || 0; out.after = out.afterH * (hr ? hr[2 + ty] : 0); out.total = out.base + out.extra + out.after; return out
 }
-function formTrip() { return { req: $('req').value.trim(), date: $('date').value, emp: $('emp').value.trim(), prog: $('prog').value.trim(), pcode: $('pcode').value.trim(), ctype: +$('ctype').value, carNo: $('carNo').value.trim(), driver: $('driver').value.trim(), dPhone: $('dPhone').value.trim(), fromPl: $('fromPl').value.trim(), toPl: $('toPl').value.trim(), t1: $('t1').value, t2: $('t2').value, o1: $('o1').value, o2: $('o2').value, mode: $('mode').value, after: +$('after').value || 0, places: picked.map(i => ({ c: P.dest[i][0], n: P.dest[i][1] })), sameArea: $('sameArea').checked, notes: $('notes').value.trim() } }
+function formTrip() { return { req: $('req').value.trim(), date: $('date').value, emp: $('emp').value.trim(), prog: normCode($('prog').value), pcode: normCode($('pcode').value), ctype: +$('ctype').value, carNo: $('carNo').value.trim(), driver: $('driver').value.trim(), dPhone: $('dPhone').value.trim(), fromPl: $('fromPl').value.trim(), toPl: $('toPl').value.trim(), t1: $('t1').value, t2: $('t2').value, o1: $('o1').value, o2: $('o2').value, mode: $('mode').value, after: +$('after').value || 0, places: picked.map(i => ({ c: P.dest[i][0], n: P.dest[i][1] })), sameArea: $('sameArea').checked, notes: $('notes').value.trim() } }
 function calc() {
   const c = compute(formTrip()); $('total').textContent = money(c.total); $('sup').textContent = tr('supBy', P.supplier || '');
   $('breakdown').innerHTML = [[tr('base'), fmt(c.base)], [tr('extraH', c.extraH), fmt(c.extra)], [tr('afterH', c.afterH), fmt(c.after)], [tr('dur'), tr('hrs', c.hours.toFixed(1))]].map(([k, v]) => `<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');
@@ -171,6 +172,7 @@ $('formFile').addEventListener('change', async e => {
   catch (x) { e.target.value = ''; setMsg('msg', 'err', tr(x === 'big' ? 'formBig' : 'formBad')) }
 });
 
+const normCode = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
 /* ---------- save trip ---------- */
 $('tripForm').addEventListener('submit', async e => {
   e.preventDefault(); const t = formTrip(); const err = s => setMsg('msg', 'err', s);
@@ -189,6 +191,7 @@ $('tripForm').addEventListener('submit', async e => {
   const res = await Promise.race([w.then(() => 'ok', e => e), new Promise(r => setTimeout(() => r('queued'), 5000))]);
   $('save').disabled = false;
   if (res !== 'ok' && res !== 'queued') return err(tr('saveFail', res.code || res.message || res));
+  if (res === 'queued') w.catch(e2 => setMsg('msg', 'err', tr('saveLate', trip.ref, e2.code || e2.message || e2)));
   setMsg('msg', 'ok', res === 'ok' ? tr('savedOk') : tr('savedQ'));
   showReceipt(trip);
   ['req', 'carNo', 'driver', 'dPhone', 'fromPl', 'toPl', 't1', 't2', 'o1', 'o2', 'notes'].forEach(i => $(i).value = ''); $('after').value = 0; $('sameArea').checked = false; picked = []; drawVillages(); dPad.clear(); ePad.clear(); FORM = null; $('formFile').value = ''; $('formInfo').textContent = ''; pickedBk = null; fillPick(); calc();
@@ -206,9 +209,10 @@ const stTag = t => t.status === 'reviewed' ? `<span class="tag ok">${esc(tr('stR
 const chkTag = t => !t.formCheck && t.autoCheck ? autoTag(t) : t.formCheck === 'ok' ? `<span class="tag ok">${esc(tr('chkOk'))}</span>` : t.formCheck === 'bad' ? `<span class="tag bad">${esc(tr('chkBad'))}</span>${t.formCheckNote ? '<br><span class="note">' + esc(t.formCheckNote) + '</span>' : ''}` : `<span class="tag warn">${esc(tr('chkNone'))}</span>`;
 const fig = ([k, v]) => `<div class="fig"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
 function drawMine() {
+  const pend = mine.filter(t => t._pend).length; $('myPend').hidden = !pend; $('myPend').textContent = tr('pendNote', pend);
   const mo = $('month').value, L = mine.filter(t => (t.date || '').startsWith(mo)).sort((a, b) => (a.date + a.t1).localeCompare(b.date + b.t1)), tot = L.reduce((s, t) => s + (+t.cost || 0), 0);
   $('myFigs').innerHTML = [[tr('figTrips'), L.length], [tr('figTot'), money(tot)]].map(fig).join('');
-  $('myTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span></td><td class="n">${esc(fmt(t.cost))}</td><td>${stTag(t)}</td><td><button class="lk" data-ref="${esc(t.ref)}">${esc(tr('resend'))}</button></td></tr>`).join('') || `<tr><td colspan="8">${esc(tr('noTrips'))}</td></tr>`;
+  $('myTable').tBodies[0].innerHTML = L.map(t => `<tr><td class="n">${esc(t.date)}</td><td>${esc(t.ref)}<br><span class="note">${esc(t.req)}</span></td><td>${esc(tyName(t.ctype))} ${esc(t.carNo)}<br><span class="note">${esc(t.driver)}</span></td><td>${esc(placesTxt(t))}</td><td class="n"><span dir="ltr">${esc(t.t1)}–${esc(t.t2)}</span></td><td class="n">${esc(fmt(t.cost))}</td><td>${t._pend ? `<span class="tag bad">${esc(tr('pend'))}</span>` : stTag(t)}</td><td><button class="lk" data-ref="${esc(t.ref)}">${esc(tr('resend'))}</button></td></tr>`).join('') || `<tr><td colspan="8">${esc(tr('noTrips'))}</td></tr>`;
   labelCells($('myTable'))
 }
 $('month').addEventListener('input', drawMine);
@@ -230,7 +234,11 @@ let uArm = null;
 $('uTable').addEventListener('click', async e => { const b = e.target.closest('button[data-u]'); if (!b) return; const id = b.dataset.u; if (uArm !== id) { uArm = id; b.textContent = tr('confirm'); return } uArm = null; try { await deleteDoc(doc(db, 'allowed', id)) } catch (err) { setMsg('uMsg', 'err', tr('delFail')) } });
 
 /* ---------- admin: trips ---------- */
-const adminTrips = () => { const q = $('aq').value.trim(); return pool.filter(t => !q || [t.req, t.ref, t.emp, t.driver, t.carNo, placesTxt(t)].join(' ').includes(q)).map(t => ({ ...t, calc: compute(t) })).sort((a, b) => (a.date + a.t1).localeCompare(b.date + b.t1)) };
+const inPeriod = t => { const p = $('aPeriod').value, d = +String(t.date || '').slice(8, 10); return p === 'h1' ? d <= 15 : p === 'h2' ? d >= 16 : true };
+const perLabel = () => $('aMonth').value + ($('aPeriod').value === 'h1' ? ' (1-15)' : $('aPeriod').value === 'h2' ? ' (16-' + new Date(+$('aMonth').value.slice(0, 4), +$('aMonth').value.slice(5, 7), 0).getDate() + ')' : '');
+const perFile = () => $('aMonth').value + ($('aPeriod').value === 'h1' ? 'H1' : $('aPeriod').value === 'h2' ? 'H2' : '') + ($('aProg').value ? $('aProg').value.replace(/[^\w-]+/g, '') : '');
+function fillProgs() { const sel = $('aProg'), cur = sel.value, L = [...new Set(pool.map(t => normCode(t.prog)).filter(Boolean))].sort(); sel.innerHTML = `<option value="">${esc(tr('allProg'))}</option>` + L.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join(''); sel.value = L.includes(cur) ? cur : '' }
+const adminTrips = () => { const q = $('aq').value.trim(), pg = $('aProg').value; return pool.filter(t => inPeriod(t) && (!pg || normCode(t.prog) === pg)).filter(t => !q || [t.req, t.ref, t.emp, t.driver, t.carNo, placesTxt(t)].join(' ').includes(q)).map(t => ({ ...t, calc: compute(t) })).sort((a, b) => (a.date + a.t1).localeCompare(b.date + b.t1)) };
 function drawAdmin() {
   if (ROLE !== 'admin' && ROLE !== 'viewer') return;
   const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), byT = [0, 1, 2].map(i => L.filter(t => +t.ctype === i).reduce((s, t) => s + t.calc.total, 0));
@@ -274,7 +282,7 @@ async function saveCheck(v) {
 }
 $('cmpOk').addEventListener('click', () => saveCheck('ok')); $('cmpBad').addEventListener('click', () => saveCheck('bad'));
 addEventListener('keydown', e => { if (e.key === 'Escape') { $('sigView').hidden = true; $('cmp').hidden = true } });
-$('aMonth').addEventListener('input', () => { if (ROLE === 'admin' || ROLE === 'viewer') subMonth() }); $('aq').addEventListener('input', drawAdmin);
+$('aMonth').addEventListener('input', () => { if (ROLE === 'admin' || ROLE === 'viewer') subMonth() }); $('aq').addEventListener('input', drawAdmin); $('aProg').addEventListener('change', drawAdmin); $('aPeriod').addEventListener('change', drawAdmin);
 let delArm = null;
 $('aTable').addEventListener('click', async e => {
   const r = e.target.closest('button[data-rev]'), d = e.target.closest('button[data-del]');
@@ -310,16 +318,16 @@ async function saveXlsx(name, { title, sub, head, rows, widths, totals = [], wra
 const km = t => t.o1 && t.o2 ? +t.o2 - +t.o1 : '';
 const chkTxt = t => t.hasForm ? tr(t.formCheck === 'ok' ? 'chkOk' : t.formCheck === 'bad' ? 'chkBad' : 'chkNone') : '';
 $('expAll').addEventListener('click', () => {
-  const L = adminTrips(), mo = $('aMonth').value;
-  saveXlsx('TripLog' + mo + '.xlsx', {
+  const L = adminTrips(), mo = perLabel();
+  saveXlsx('TripLog' + perFile() + '.xlsx', {
     title: tr('logTitle', mo), sub: tr('tripsN', L.length), head: tr('csvAll'),
     rows: L.map(t => [t.date, t.ref, t.req, t.emp, t.email, t.prog, t.pcode, tyName(t.ctype), t.carNo, t.driver, t.dPhone || '', t.fromPl || '', t.t1, t.toPl || '', t.t2, t.o1 ? +t.o1 : '', t.o2 ? +t.o2 : '', km(t), placesTxt(t), Math.round(t.calc.base), Math.round(t.calc.extra), Math.round(t.calc.after), Math.round(t.calc.total), t.calc.why, t.hasForm ? '✓' : tr('noForm'), chkTxt(t), t.formCheckNote || '', tr(t.status === 'reviewed' ? 'stRev' : 'stNew'), t.notes]),
     widths: [11, 16, 11, 20, 26, 14, 16, 14, 11, 16, 14, 22, 7, 22, 7, 10, 10, 9, 30, 10, 10, 12, 11, 30, 11, 15, 24, 12, 24], wrap: [4, 12, 14, 19, 24, 27, 29], money: [20, 21, 22, 23]
   })
 });
 $('expCo').addEventListener('click', () => {
-  const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), mo = $('aMonth').value;
-  saveXlsx('Statement' + mo + '.xlsx', {
+  const L = adminTrips(), tot = L.reduce((s, t) => s + t.calc.total, 0), mo = perLabel();
+  saveXlsx('Statement' + perFile() + '.xlsx', {
     title: tr('stmtTitle', P.supplier || '', mo), sub: tr('tripsN', L.length), head: tr('csvCo'),
     rows: L.map((t, i) => [i + 1, t.ref, t.req, t.date, t.t1, t.t2, tyName(t.ctype), t.carNo, t.driver + (t.dPhone ? ' – ' + t.dPhone : ''), t.emp, placesTxt(t), km(t), t.calc.why, Math.round(t.calc.total)]),
     widths: [5, 17, 13, 11, 7, 7, 15, 11, 16, 20, 30, 10, 32, 13], wrap: [9, 10, 11, 13], money: [14],
@@ -395,7 +403,7 @@ function statementPages(L) {
   const tot = L.reduce((s, t) => s + t.calc.total, 0), per = 17, pages = [], N = Math.max(1, Math.ceil(L.length / per));
   for (let p = 0; p < N; p++) {
     const { c, g } = page(W, H); g.fillStyle = '#1B365D'; g.fillRect(0, 0, W, 10);
-    cellText(g, tr('stmtTitle', P.supplier || '', $('aMonth').value), M, 30, W - 2 * M, 50, { size: 30, bold: true, align: 'center', pad: 0 });
+    cellText(g, tr('stmtTitle', P.supplier || '', perLabel()), M, 30, W - 2 * M, 50, { size: 30, bold: true, align: 'center', pad: 0 });
     cellText(g, tr('tripsN', L.length), M, 78, W - 2 * M, 34, { size: 20, color: '#6b655d', align: 'center', pad: 0 });
     let y = 130, x = M; const rowH = 56;
     head.forEach((hd, i) => { const xx = RX(W, x, cols[i]); g.fillStyle = '#1B365D'; g.fillRect(xx, y, cols[i], 64); g.strokeStyle = '#fff'; g.strokeRect(xx, y, cols[i], 64); cellText(g, hd, xx, y, cols[i], 64, { size: 18, bold: true, color: '#fff', align: 'center', max: 2, pad: 6 }); x += cols[i] });
@@ -418,7 +426,7 @@ function statementPages(L) {
   }
   return pages
 }
-async function addCanvas(out, c) { const im = await out.embedJpg(await bytesOf(c.toDataURL('image/jpeg', 0.88))), land = c.width > c.height, sz = land ? [841.89, 595.28] : [595.28, 841.89], pg = out.addPage(sz); pg.drawImage(im, { x: 0, y: 0, width: sz[0], height: sz[1] }) }
+async function addCanvas(out, c, size) { const im = await out.embedJpg(await bytesOf(c.toDataURL('image/jpeg', 0.88))), land = c.width > c.height, sz = size || (land ? [841.89, 595.28] : [595.28, 841.89]), pg = out.addPage(sz); pg.drawImage(im, { x: 0, y: 0, width: sz[0], height: sz[1] }) }
 async function addForm(out, F) {
   if (F.type === 'pdf') { const src = await PDFLib.PDFDocument.load(await bytesOf(F.data), { ignoreEncryption: true }); (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p)); return }
   const bytes = await bytesOf(F.data), im = F.data.startsWith('data:image/png') ? await out.embedPng(bytes) : await out.embedJpg(bytes), pg = out.addPage([595.28, 841.89]), k = Math.min(555 / im.width, 800 / im.height);
@@ -441,10 +449,99 @@ $('pdfMonth').addEventListener('click', async () => {
     await loadPdfLib(); const out = await PDFLib.PDFDocument.create();
     for (const c of statementPages(L)) await addCanvas(out, c);
     for (let i = 0; i < L.length; i++) { setMsg('aMsg', '', tr('pdfWorking', i + 1, L.length)); const F = await getForm(L[i]); await addCanvas(out, await tripSheet(L[i], F)); if (F) await addForm(out, F) }
-    await savePdf(out, 'TripPack' + $('aMonth').value + '.pdf'); setMsg('aMsg', 'ok', tr('pdfDone'))
+    await savePdf(out, 'TripPack' + perFile() + '.pdf'); setMsg('aMsg', 'ok', tr('pdfDone'))
   } catch (e) { setMsg('aMsg', 'err', tr('pdfFail', e.message || e)) } finally { btn.disabled = false }
 });
 
+
+
+/* ---------- payment request (one page per project code) ---------- */
+function words(n) {
+  const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'], b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const h = x => (x >= 100 ? a[Math.floor(x / 100)] + ' Hundred' + (x % 100 ? ' ' : '') : '') + (x % 100 < 20 ? a[x % 100] : b[Math.floor(x % 100 / 10)] + (x % 10 ? '-' + a[x % 10] : ''));
+  if (!n) return 'Zero'; let out = [], i = 0; const u = ['', ' Thousand', ' Million', ' Billion'];
+  while (n > 0) { const c = n % 1000; if (c) out.unshift(h(c) + u[i]); n = Math.floor(n / 1000); i++ } return out.join(' ')
+}
+const amountWords = v => { const p = Math.round(v * 100), e = Math.floor(p / 100), c = p % 100; return words(e) + ' Egyptian Pounds' + (c ? ' and ' + words(c) + ' Piasters' : '') + ' Only.' };
+const n2 = v => (+v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function perRange() {
+  const [yy, mm] = $('aMonth').value.split('-').map(Number), last = new Date(yy, mm, 0).getDate(), p = $('aPeriod').value, f = d => String(d).padStart(2, '0') + '/' + String(mm).padStart(2, '0') + '/' + yy;
+  return p === 'h1' ? f(1) + ' – ' + f(15) : p === 'h2' ? f(16) + ' – ' + f(last) : f(1) + ' – ' + f(last)
+}
+// drawn on the OHF Payment Request layout (US Letter, coordinates in points as in the original form)
+function payPage(prog, L) {
+  const k = 2.5, { c, g } = page(612 * k, 792 * k), ink = '#000'; g.direction = 'ltr';
+  const AR = 'Arial, "Liberation Sans", Helvetica, sans-serif', TM = '"Times New Roman", "Liberation Serif", Times, serif';
+  const setF = (size, o = {}) => { g.font = (o.italic ? 'italic ' : '') + (o.bold ? 'bold ' : '') + (size * k) + 'px ' + (o.times ? TM : AR) };
+  const W = (t, size, o = {}) => { setF(size, o); return g.measureText(t).width / k };
+  const hl = (x1, y, x2, w = 0.7) => { g.fillStyle = ink; g.fillRect(x1 * k, (y - w / 2) * k, (x2 - x1) * k, w * k) };
+  const T = (t, x, y, size = 9, o = {}) => { t = String(t ?? ''); setF(size, o); g.fillStyle = ink; g.textBaseline = 'middle'; g.textAlign = o.align || 'left'; g.fillText(t, x * k, y * k); const w = g.measureText(t).width / k, x0 = o.align === 'right' ? x - w : o.align === 'center' ? x - w / 2 : x; if (o.ul) hl(x0, y + size * 0.55, x0 + w, 0.6); return x0 + w };
+  const wrap = (t, size, o, maxW) => { setF(size, o); return lines(g, t, maxW * k, 3) };
+  const box = (x1, y1, x2, y2, fill) => { if (fill) { g.fillStyle = fill; g.fillRect(x1 * k, y1 * k, (x2 - x1) * k, (y2 - y1) * k) } g.strokeStyle = ink; g.lineWidth = 0.75 * k; g.strokeRect(x1 * k, y1 * k, (x2 - x1) * k, (y2 - y1) * k) };
+  const vat = PAYEE.vat === undefined || PAYEE.vat === '' ? 14 : +PAYEE.vat, wht = +PAYEE.wht || 0;
+  const groups = {}; L.forEach(t => { const kk = normCode(t.pcode) || '—'; (groups[kk] = groups[kk] || []).push(t) });
+  const sub = L.reduce((s2, t) => s2 + t.calc.total, 0), vv = Math.round(sub * vat) / 100, tot = sub + vv, wv = Math.round(sub * wht) / 100, net = tot - wv, rng = perRange();
+  const n0 = v => (+v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const d = new Date(), today = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+  g.strokeStyle = ink; g.lineWidth = 0.75 * k; g.strokeRect(24 * k, 24 * k, 564 * k, 744 * k);
+  T('Om Habibeh Foundation', 306, 40, 14, { bold: true, align: 'center', ul: true });
+  T('Payment Request', 306, 56, 14, { bold: true, align: 'center', ul: true });
+  T('Pay to the Order of (Payee): ' + (PAYEE.payee || P.supplier || ''), 42, 79, 9, { bold: true });
+  T(today, 549, 79, 9, { bold: true, align: 'right', ul: true }); T('Date: ', 549 - W(today, 9, { bold: true }), 79, 9, { bold: true, align: 'right' });
+  let x = T('Amount: ', 42, 102, 9, { bold: true }); x = T(amountWords(net) + ' ', x, 102, 9, { ul: true }); x = T('(EGP', x, 102, 9, { bold: true }); x = T(n0(net), x, 102, 12, { bold: true }); T(')', x, 102, 12, { bold: true });
+  x = T('Purpose of Payment: ', 42, 123, 9, { bold: true });
+  wrap('Vehicle rental with drivers – ' + prog + ' – period ' + rng + ' (' + L.length + ' trips), as per the attached statement and trip logs.', 9, {}, 549 - x).forEach((ln, i) => T(ln, x, 123 + i * 11, 9));
+  hl(41, 152, 571, 1.6);
+  x = T('Requestor', 42, 168, 9, { bold: true, italic: true }); x = T(':  ', x, 168, 9, { bold: true }); T((ME && ME.name) || '', x, 167, 9, { bold: true }); hl(x, 172.5, 408, 0.6);
+  T('Signature: ', 439, 168, 9, { bold: true }); hl(498, 172.5, 538, 0.6);
+  T('√', 60, 193, 16, { times: true }); T('I hereby confirm receiving the service/goods in a good condition as requested.', 73, 193, 9, { bold: true });
+  x = T('Special Note', 79, 207, 9); hl(x, 211.5, 553, 0.6);
+  x = T('(Attach all applicable supporting documentation and references to invoice number & date):', 60, 228, 9, { bold: true }); hl(x + 2, 232.5, 560, 0.6);
+  hl(41, 248, 571, 1.6);
+  T('Indicate Form of Payment:   (', 42, 264, 9, { bold: true }); T(') Check', 186, 264, 9, { bold: true }); T('(', 295, 264, 9, { bold: true }); T(') Wire Transfer*', 367, 264, 9, { bold: true }); T('(', 475, 264, 9, { bold: true }); T(') Cash', 511, 264, 9, { bold: true });
+  T('* If wire payment is requested, the following information is required, where applicable:', 42, 285, 9, { bold: true });
+  const kv = (lab, v, xx, y) => { const e = T(lab + ' ', xx, y, 9, { bold: true }); T(v || '', e, y, 9, { bold: true }) };
+  kv('Bank Name:', PAYEE.bank, 42, 308); kv('Bank Account Number:', PAYEE.acct, 305, 308);
+  kv('Bank Address:', PAYEE.addr, 42, 330); kv('IBAN:', PAYEE.iban, 307, 330);
+  kv('Name on Account:', PAYEE.acctName, 42, 350); kv('Bank ABA Number or SWIFT Code:', PAYEE.swift, 295, 350);
+  T('Coding Information:', 42, 371, 9, { bold: true });
+  const X = [42, 120, 191, 269, 319, 368, 496, 574], mid = i => (X[i] + X[i + 1]) / 2;
+  const cellRow = (y1, y2, fill) => { for (let i = 0; i < 7; i++) box(X[i], y1, X[i + 1], y2, fill) };
+  const multi = (t, i, y1, y2, size, o = {}) => { const Lx = wrap(t, size, o, X[i + 1] - X[i] - 6), lh = size * 1.12, y0 = (y1 + y2) / 2 - (Lx.length - 1) * lh / 2; Lx.forEach((ln, j) => T(ln, mid(i), y0 + j * lh, size, { ...o, align: 'center' })) };
+  cellRow(377, 397, '#d9d9d9');
+  ['Project code', 'Grant Code', 'Budget Line item', 'Cost element', 'Sub-line item', 'Description', 'Amount'].forEach((h, i) => multi(h, i, 377, 397, 9, { bold: true }));
+  let y = 397;
+  Object.keys(groups).sort().forEach(gc => { const G = groups[gc], am = G.reduce((s2, t) => s2 + t.calc.total, 0); cellRow(y, y + 27);
+    multi(prog, 0, y, y + 27, 9); multi(gc, 1, y, y + 27, 9); multi(PAYEE.bline || '', 2, y, y + 27, 11); multi(PAYEE.cost || '', 3, y, y + 27, 9);
+    multi('Vehicle rental with drivers – ' + G.length + ' trips (' + rng + ')', 5, y, y + 27, 8); T(n0(am), mid(6), y + 13.5, 10, { bold: true, align: 'center' }); y += 27 });
+  cellRow(y, y + 16, '#e8e8e8'); T('Total', mid(0), y + 8, 11, { times: true, align: 'center' }); T(n0(sub), mid(6), y + 8, 12, { bold: true, align: 'center' }); y += 16;
+  if (vat) { cellRow(y, y + 16); T('VAT ' + vat + '%', mid(0), y + 8, 9, { bold: true, align: 'center' }); T(n0(vv), mid(6), y + 8, 10, { bold: true, align: 'center' }); y += 16 }
+  if (wht) { cellRow(y, y + 16); T('WHT ' + wht + '%', mid(0), y + 8, 9, { bold: true, align: 'center' }); T('(' + n0(wv) + ')', mid(6), y + 8, 10, { bold: true, align: 'center' }); y += 16 }
+  if (!vat && !wht) { cellRow(y, y + 14); y += 14 }
+  cellRow(y, y + 22); T('NET', mid(0), y + 11, 11, { bold: true, align: 'center' }); T(n0(net), mid(6), y + 11, 12, { bold: true, align: 'center' }); y += 22;
+  y += 25;
+  T('Department Head Approval', 42, y, 9); T('Name:', 162, y, 9); T('Signature:', 351, y, 9); hl(157, y + 9, 338); hl(404, y + 9, 575); T('Date:', 162, y + 18, 9);
+  y += 41; T('Finance Reviewer:', 60, y, 9); T('Name', 162, y, 9); T('Signature:', 351, y, 9); hl(157, y + 5, 338); hl(404, y + 5, 575); T('Date', 162, y + 14, 9);
+  y += 28; const B = [37, 157, 338, 575];
+  [[y, y + 31], [y + 31, y + 54], [y + 54, y + 72]].forEach(([a1, a2], r) => { for (let i = 0; i < 3; i++) box(B[i], a1, B[i + 1], a2, i === 0 && r !== 1 ? '#f2f2f2' : null) });
+  T('Approved By:', 42, y + 26, 9); T('CFO:', 162, y + 16, 9, { ul: true }); T('General Manager:', 354, y + 16, 9, { ul: true });
+  T('Signature', 162, y + 43, 9); T('Signature', 352, y + 43, 9); T('Date approved:', 42, y + 67, 9);
+  const yb = Math.max(y + 83, 739); T('Original – Finance', 572, yb, 9, { bold: true, align: 'right' }); T('Copy – Requesting Department', 572, yb + 11, 9, { bold: true, align: 'right' });
+  return c
+}
+$('payReq').addEventListener('click', async () => {
+  const L = adminTrips(); if (!L.length) return setMsg('aMsg', 'err', tr('pdfNone'));
+  const btn = $('payReq'); btn.disabled = true;
+  try {
+    await loadPdfLib(); const out = await PDFLib.PDFDocument.create(), by = {};
+    L.forEach(t => { const k = normCode(t.prog) || '—'; (by[k] = by[k] || []).push(t) });
+    for (const k of Object.keys(by).sort()) { await addCanvas(out, payPage(k, by[k]), [612, 792]); for (const c of statementPages(by[k])) await addCanvas(out, c) }
+    await savePdf(out, 'PaymentRequest' + perFile() + '.pdf'); setMsg('aMsg', 'ok', tr('payDone', Object.keys(by).length))
+  } catch (e) { setMsg('aMsg', 'err', tr('pdfFail', e.message || e)) } finally { btn.disabled = false }
+});
+const PF = ['payee', 'bank', 'acct', 'iban', 'addr', 'swift', 'acctName', 'bline', 'cost', 'vat', 'wht'];
+function fillPayee() { PF.forEach(k => { const el = $('py_' + k); if (el && document.activeElement !== el) el.value = PAYEE[k] ?? (k === 'vat' ? 14 : '') }) }
+$('pySave').addEventListener('click', async () => { const D = {}; PF.forEach(k => D[k] = $('py_' + k).value.trim()); try { await setDoc(doc(db, 'config', 'payee'), D); setMsg('pyMsg', 'ok', tr('saved')) } catch (e) { setMsg('pyMsg', 'err', tr('pricesFail', e.code || e.message)) } });
 
 /* ---------- automatic reading of the approval form (OCR) ---------- */
 // The system's form PDF holds no text (it is drawn), so page 1 is rendered with pdf.js and read with
@@ -493,10 +590,13 @@ async function readArabic(cv, data) {
   const times = W.filter(x => /^Time:?$/i.test(x.text || '')).sort((p, q) => p.bbox.y0 - q.bbox.y0);
   for (const [i, k] of [[0, 'from'], [1, 'to']]) { const t = times[i]; if (!t) continue; const b = t.bbox; out[k] = await strip(b.x1 + u * 2, b.y0 - u * 2.5, right - u * 3, b.y0 - u * 0.1) }
   // drop noise: edges that are not letters/digits, and results with no real word in them
-  const clean = s => { s = String(s || '').replace(/^[^\u0600-\u06FFA-Za-z0-9(]+|[^\u0600-\u06FFA-Za-z0-9)]+$/g, '').trim(); const words = s.split(/\s+/).filter(x => /[\u0600-\u06FF]{3,}|[A-Za-z]{3,}|\d{2,}/.test(x)); return words.length && words.join('').length >= 4 ? s : '' };
-  for (const k of Object.keys(out)) out[k] = clean(out[k]);
+  for (const k of Object.keys(out)) out[k] = okText(out[k]);
   return out
 }
+// keep a text read from the form only if it is made of real words; otherwise leave the field empty for a person to fill
+const SHORT_AR = new Set(['في', 'من', 'عن', 'مع', 'أو', 'او', 'ثم', 'كل', 'حي', 'بر', 'يد', 'ست', 'دي']);
+const goodTok = w => /^[\u0621-\u064A]{2,}$/.test(w) ? !/ة./.test(w) && !/(.)\1\1/.test(w) && !/^[ةىؤ]/.test(w) && !/^(.)\1/.test(w) && (w.length > 2 || SHORT_AR.has(w)) : /^[A-Za-z][a-z]{2,}$|^[A-Z]{2,}$|^\d{1,4}$/.test(w);
+function okText(s) { s = String(s || '').replace(/[()"'«»:؛،,.\-–]+/g, ' ').replace(/\s+/g, ' ').trim(); const T = s.split(' ').filter(Boolean); if (!T.length) return ''; const all = T.join('').length, good = T.filter(goodTok), gl = good.join('').length; return gl / all >= 0.8 && good.some(w => w.length >= 3) ? T.join(' ') : '' }
 const normAr = s => String(s ?? '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[^\u0600-\u06FFa-z0-9\s]/gi, ' ').replace(/\s+/g, ' ').trim();
 // best destination in the contract price list for a text read from the form
 function matchPlace(txt) {
@@ -607,7 +707,7 @@ $('bkFiles').addEventListener('change', async e => {
     setMsg('bkUpMsg', '', tr('bkReading', ++n, files.length));
     try {
       const F = await prepForm(f), w = await getOcr(), cv = await formCanvas(F), { data } = await w.recognize(cv), txt = data.text || '', p = parseForm(txt), x = parseExtra(txt);
-      let ar = {}; try { ar = await readArabic(cv, data) } catch { } const place = ar.dest ? matchPlace(ar.dest) : null, u = matchEmp((ar.pass || '') + ' ' + (x.pass || ''));
+      let ar = {}; try { ar = await readArabic(cv, data) } catch { } if (x.pass && !matchEmp(x.pass) && !x.pass.split(/\s+/).every(w => w.length >= 4)) x.pass = ''; for (const k of ['purpose', 'project']) if (x[k]) x[k] = okText(x[k]); const place = ar.dest ? matchPlace(ar.dest) : null, u = matchEmp((ar.pass || '') + ' ' + (x.pass || ''));
       const bill = digits(p.bill), id = bill ? 'BK' + bill : 'BK' + Date.now().toString(36).toUpperCase();
       const { id: _i, ...old } = wkBk.find(b => b.id === id) || {};
       const B = { bill: p.bill || '', date: p.date || old.date || '', t1: p.t1 || old.t1 || '', t2: p.t2 || old.t2 || '', ctype: p.car ? (/micro|mini|bus/i.test(p.car) ? 2 : 0) : (old.ctype ?? 0), email: u?.id || old.email || '', emp: u?.name || old.emp || '', pass: old.pass || ar.pass || x.pass || '', phone: x.phone || old.phone || '', dest: old.dest || ar.dest || '', place: old.place || place || null, from: old.from || ar.from || '', to: old.to || ar.to || '', purpose: old.purpose || ar.purpose || x.purpose || '', project: old.project || ar.project || '', bookDate: old.bookDate || x.bookDate || '', hasForm: true, status: old.status || 'new', created: old.created || Date.now(), by: ME.email };
