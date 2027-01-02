@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js?v=18';
+import { firebaseConfig } from './config.js?v=20';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, updatePassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { DEFAULT_PRICES } from './prices.js?v=18';
-import { DICT, CENTER_EN } from './i18n.js?v=18';
+import { DEFAULT_PRICES } from './prices.js?v=20';
+import { DICT, CENTER_EN } from './i18n.js?v=20';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -180,6 +180,7 @@ $('tripForm').addEventListener('submit', async e => {
   if (t.mode === 'day' && !t.places.length) return err(tr('needPlace'));
   if (t.o1 && t.o2 && +t.o2 < +t.o1) return err(tr('odoErr'));
   if (t.dPhone && !/^\+?[\d\s-]{7,15}$/.test(t.dPhone)) return err(tr('dPhoneBad'));
+  if (pickedBk && digits(pickedBk.bill) && digits(t.req) !== digits(pickedBk.bill)) { const o = myBk.find(x => digits(x.bill) === digits(t.req)); if (o) { pickedBk = o; fillPick() } else return err(tr('billMismatch', t.req, pickedBk.bill)) }
   if (!ePad.inked) return err(tr('needEsig'));
   if (!dPad.inked) return err(tr('needSig'));
   const c = compute(t), ref = 'TR-' + t.date.slice(2).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -787,8 +788,16 @@ function fillPick() {
 }
 $('pickBk').addEventListener('change', () => {
   const b = myBk.find(x => x.id === $('pickBk').value) || null; pickedBk = b; $('pickNote').textContent = b ? tr('pickNote') : '';
-  applyBk(b); calc()
+  if (!b && lastBk) unapplyBk(); applyBk(b); calc()
 });
+// going back to "trip without a booking" empties what the booking had filled in (fields the employee changed stay)
+let lastBk = null;
+function unapplyBk() {
+  const b = lastBk; lastBk = null;
+  [['req', b.bill], ['carNo', b.carNo], ['driver', b.driver], ['dPhone', b.dPhone], ['fromPl', b.from], ['toPl', b.to], ['t1', b.t1], ['t2', b.t2]].forEach(([id, v]) => { if (v && $(id).value === String(v)) $(id).value = '' });
+  if (b.date && $('date').value === b.date) $('date').value = today();
+  $('pickNote').textContent = ''
+}
 // typing the request number finds its booking: the employee's own, or an unassigned one that is then linked to him
 $('req').addEventListener('change', async () => {
   const n = digits($('req').value); if (!n || !ME || ROLE === 'company' || (pickedBk && digits(pickedBk.bill) === n)) return;
@@ -800,6 +809,7 @@ $('req').addEventListener('change', async () => {
   if (b) { pickedBk = b; applyBk(b); fillPick(); $('pickNote').textContent = tr('billLinked', b.bill || n); calc() }
 });
 function applyBk(b) {
+  if (b) lastBk = b;
   if (b) { $('req').value = b.bill || ''; if (b.date) $('date').value = b.date; $('ctype').value = String(b.ctype ?? 0); if (b.carNo) $('carNo').value = b.carNo; if (b.driver) $('driver').value = b.driver; if (b.dPhone) $('dPhone').value = b.dPhone; if (b.from) $('fromPl').value = b.from; if (b.to) $('toPl').value = b.to; if (b.t1 && !$('t1').value) $('t1').value = b.t1; if (b.t2 && !$('t2').value) $('t2').value = b.t2;
     const pl = b.place || (b.dest ? matchPlace(b.dest) : null), i = pl ? P.dest.findIndex(d => d[0] === pl.c && d[1] === pl.n) : -1; if (i >= 0) { $('mode').value = 'day'; $('destBox').hidden = false; $('afterWrap').hidden = false; $('center').value = pl.c; if (!picked.includes(i)) picked = [...picked, i]; drawVillages() } }
 }
