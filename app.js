@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js?v=20';
+import { firebaseConfig } from './config.js?v=21';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, updatePassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { DEFAULT_PRICES } from './prices.js?v=20';
-import { DICT, CENTER_EN } from './i18n.js?v=20';
+import { DEFAULT_PRICES } from './prices.js?v=21';
+import { DICT, CENTER_EN } from './i18n.js?v=21';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -203,6 +203,18 @@ const placesTxt = t => t.mode === 'hour' ? tr('hourPlace') : (t.places || []).ma
 function receiptText(t) { return [tr('rcTitle'), tr('rcRef', t.ref), tr('rcReq', t.req), tr('rcDate', t.date, t.t1, t.t2), t.fromPl ? tr('rcFrom', t.fromPl) : '', t.toPl ? tr('rcTo', t.toPl) : '', tr('rcCar', tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')), tr('rcDrv', t.driver), t.dPhone ? tr('rcDPh', t.dPhone) : '', tr('rcEmp', t.emp), tr('rcPl', placesTxt(t)), t.o1 && t.o2 ? tr('rcOdo', t.o1, t.o2, +t.o2 - +t.o1) : '', tr('rcCost', fmt(t.cost))].filter(Boolean).join('\n') }
 function showReceipt(t) { lastReceipt = t; const tx = receiptText(t); $('rRef').textContent = t.ref; $('rTxt').textContent = tx; $('rTxt').dir = LANG === 'ar' ? 'rtl' : 'ltr'; $('rWa').href = 'https://wa.me/?text=' + encodeURIComponent(tx); $('rNote').textContent = tr('rNote'); $('receipt').hidden = false; $('receipt').scrollIntoView({ block: 'nearest' }) }
 $('rCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('rTxt').textContent); $('rNote').textContent = tr('copied') } catch { $('rNote').textContent = tr('copyFail') } });
+// the trip log as a PDF: shared straight to WhatsApp (or any app) on phones, downloaded elsewhere
+$('rPdf').addEventListener('click', async () => {
+  const t = lastReceipt; if (!t) return; const btn = $('rPdf'); btn.disabled = true; $('rNote').textContent = tr('pdfWorking', 1, 1);
+  try {
+    await loadPdfLib(); const out = await PDFLib.PDFDocument.create(), F = FORM || await getForm(t);
+    await addCanvas(out, await tripSheet(t, F)); if (F) await addForm(out, F);
+    const name = 'TripLog' + String(t.req || t.ref).replace(/[^\w-]+/g, '') + '.pdf', file = new File([await out.save()], name, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: t.ref, text: tr('pdfShareTxt', t.ref, t.req || '') }) } catch (e) { if (e.name !== 'AbortError') throw e } }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove() }, 300) }
+    $('rNote').textContent = tr('pdfReady')
+  } catch (e) { $('rNote').textContent = tr('pdfFail', e.message || e) } finally { btn.disabled = false }
+});
 $('tripForm').addEventListener('input', () => $('receipt').hidden = true);
 
 /* ---------- my trips ---------- */

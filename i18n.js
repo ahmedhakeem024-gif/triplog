@@ -19,7 +19,7 @@ export const DICT = {
 
     tripH: 'بيانات المأمورية',
     req: 'رقم طلب السيارة على السيستم (Bill)', reqPh: 'مثال: 7828', date: 'التاريخ', emp: 'اسم الموظف',
-    uAlias: 'الاسم في سيستم الطلبات (عربي أو إنجليزي)', uAliasPh: 'مثال: Ahmed Abdelhakeem، أحمد عبد الحكيم', updated: 'تم تحديث بيانات {0}.', fileBig: 'الملف أكبر من 650 كيلو', billMismatch: 'رقم الطلب المكتوب ({0}) مختلف عن رقم الحجز المختار ({1}). اختار الحجز الصح من القايمة أو صحح رقم الطلب.', fileBad: 'الملف مش PDF أو صورة سليمة', billLinked: 'تم ربط المأمورية بالحجز رقم {0} وملء بياناته.',
+    uAlias: 'الاسم في سيستم الطلبات (عربي أو إنجليزي)', uAliasPh: 'مثال: Ahmed Abdelhakeem، أحمد عبد الحكيم', updated: 'تم تحديث بيانات {0}.', fileBig: 'الملف أكبر من 650 كيلو', sendPdf: 'إرسال PDF', pdfShareTxt: 'خط سير المأمورية {0} – طلب رقم {1}', pdfReady: 'تم تجهيز ملف PDF. على الموبايل اختار واتساب من قايمة المشاركة.', billMismatch: 'رقم الطلب المكتوب ({0}) مختلف عن رقم الحجز المختار ({1}). اختار الحجز الصح من القايمة أو صحح رقم الطلب.', fileBad: 'الملف مش PDF أو صورة سليمة', billLinked: 'تم ربط المأمورية بالحجز رقم {0} وملء بياناته.',
     prog: 'كود المشروع', pcode: 'كود المانح (Grant)',
     aPeriod: 'الفترة', perMonth: 'الشهر كله', perH1: 'النصف الأول (1–15)', perH2: 'النصف الثاني (16–آخر الشهر)', aProg: 'كود المشروع', allProg: 'كل المشروعات',
     payReq: 'طلب صرف (Payment Request)', payDone: 'تم تحميل طلب الصرف ({0} مشروع)، ومع كل طلب كشف المأموريات بتاعه.',
@@ -167,7 +167,7 @@ export const DICT = {
 
     tripH: 'Trip details',
     req: 'Car request number in the system (Bill)', reqPh: 'e.g. 7828', date: 'Date', emp: 'Employee name',
-    uAlias: 'Name in the request system (Arabic or English)', uAliasPh: 'e.g. Ahmed Abdelhakeem, أحمد عبد الحكيم', updated: '{0} updated.', fileBig: 'file larger than 650 KB', billMismatch: 'The request number ({0}) differs from the chosen booking ({1}). Choose the right booking or correct the number.', fileBad: 'not a valid PDF or image', billLinked: 'Trip linked to booking {0} and filled in.',
+    uAlias: 'Name in the request system (Arabic or English)', uAliasPh: 'e.g. Ahmed Abdelhakeem, أحمد عبد الحكيم', updated: '{0} updated.', fileBig: 'file larger than 650 KB', sendPdf: 'Send PDF', pdfShareTxt: 'Trip log {0} – request {1}', pdfReady: 'PDF ready. On a phone choose WhatsApp in the share menu.', billMismatch: 'The request number ({0}) differs from the chosen booking ({1}). Choose the right booking or correct the number.', fileBad: 'not a valid PDF or image', billLinked: 'Trip linked to booking {0} and filled in.',
     prog: 'Project code', pcode: 'Grant code',
     aPeriod: 'Period', perMonth: 'Whole month', perH1: 'First half (1–15)', perH2: 'Second half (16–end)', aProg: 'Project code', allProg: 'All projects',
     payReq: 'Payment Request', payDone: 'Payment request downloaded ({0} project(s)), each followed by its trip statement.',
