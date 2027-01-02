@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js?v=24';
+import { firebaseConfig } from './config.js?v=25';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, updatePassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { DEFAULT_PRICES } from './prices.js?v=24';
-import { DICT, CENTER_EN } from './i18n.js?v=24';
+import { DEFAULT_PRICES } from './prices.js?v=25';
+import { DICT, CENTER_EN } from './i18n.js?v=25';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -150,7 +150,7 @@ function drawGps() { const f = g => g ? tr('gpsAt', hm(g.at), g.acc) : '—'; $(
 function fix() { return new Promise((res, rej) => { if (!navigator.geolocation) return rej(new Error(tr('gpsNo'))); navigator.geolocation.getCurrentPosition(p => res({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy), at: Date.now() }), e => rej(new Error(e.code === 1 ? tr('gpsDenied') : tr('gpsNo'))), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }) }) }
 async function takeGps(which) {
   const b = $(which === 'start' ? 'gpsStart' : 'gpsEnd'); b.disabled = true; $('gpsNote').textContent = tr('gpsWait');
-  try { const g = await fix(); GPS[which] = g; if (which === 'start') delete GPS.end; ls.set('ohf_gps', GPS); if (which === 'start' && !$('t1').value) $('t1').value = hm(g.at); if (which === 'end' && !$('t2').value) $('t2').value = hm(g.at); drawGps(); calc() }
+  try { const g = await fix(); GPS[which] = g; if (which === 'start') delete GPS.end; ls.set('ohf_gps', GPS); drawGps() }
   catch (e) { $('gpsNote').textContent = e.message; $('gpsNote').className = 'msg err' } finally { b.disabled = false }
 }
 $('gpsStart').addEventListener('click', () => takeGps('start')); $('gpsEnd').addEventListener('click', () => takeGps('end'));
@@ -606,10 +606,10 @@ const ocrWords = d => d.words?.length ? d.words : (d.blocks || []).flatMap(b => 
 // The Arabic values sit in the middle of their row: find the English label with the English pass, then read
 // just that strip in Arabic (destination, start place, end place).
 async function readArabic(cv, data) {
-  const W = ocrWords(data), out = {}, w = await getAra(), strip = async (x0, y0, x1, y1) => {
-    x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); const c = document.createElement('canvas'), wd = Math.max(1, Math.round(x1 - x0)), ht = Math.max(1, Math.round(y1 - y0)); c.width = wd; c.height = ht; c.getContext('2d').drawImage(cv, x0, y0, wd, ht, 0, 0, wd, ht);
+  const W = ocrWords(data), out = {}, w = await getAra(), strip1 = async (x0, y0, x1, y1, k) => {
+    x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); const c = document.createElement('canvas'), wd = Math.max(1, Math.round(x1 - x0)), ht = Math.max(1, Math.round(y1 - y0)); c.width = wd * k; c.height = ht * k; const g2 = c.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(cv, x0, y0, wd, ht, 0, 0, wd * k, ht * k);
     const r = await w.recognize(c); return (r.data.text || '').replace(/\s+/g, ' ').trim()
-  };
+  }, strip = async (x0, y0, x1, y1) => { const a = await strip1(x0, y0, x1, y1, 1); if (okText(a)) return a; const b = await strip1(x0, y0, x1, y1, 2); return okText(b) ? b : a };
   const right = cv.width * 0.80, left = cv.width * 0.19, find = re => W.find(x => re.test(x.text || '') && x.bbox.x0 < cv.width * 0.3);
   const dir = find(/^Direction$/i), u = dir ? dir.bbox.y1 - dir.bbox.y0 : cv.height / 120;
   // value strip of a labelled row: from the end of the English label to where the Arabic label starts
@@ -628,7 +628,7 @@ async function readArabic(cv, data) {
 // keep a text read from the form only if it is made of real words; otherwise leave the field empty for a person to fill
 const SHORT_AR = new Set(['في', 'من', 'عن', 'مع', 'أو', 'او', 'ثم', 'كل', 'حي', 'بر', 'يد', 'ست', 'دي']);
 const goodTok = w => /^[\u0621-\u064A]{2,}$/.test(w) ? !/ة./.test(w) && !/(.)\1\1/.test(w) && !/^[ةىؤ]/.test(w) && !/^(.)\1/.test(w) && (w.length > 2 || SHORT_AR.has(w)) : /^[A-Za-z][a-z]{2,}$|^[A-Z]{2,}$|^\d{1,4}$/.test(w);
-function okText(s) { s = String(s || '').replace(/[()"'«»:؛،,.\-–]+/g, ' ').replace(/\s+/g, ' ').trim(); const T = s.split(' ').filter(Boolean); if (!T.length) return ''; const all = T.join('').length, good = T.filter(goodTok), gl = good.join('').length; return gl / all >= 0.8 && good.some(w => w.length >= 3) ? T.join(' ') : '' }
+function okText(s) { s = String(s || '').replace(/[()"'«»:؛،,.\-–|\\/_]+/g, ' ').replace(/\s+/g, ' ').trim(); const T = s.split(' ').filter(Boolean); if (!T.length) return ''; const all = T.join('').length, good = T.filter(goodTok), gl = good.join('').length; return gl / all >= 0.8 && good.some(w => w.length >= 3) ? good.join(' ') : '' }
 const normAr = s => String(s ?? '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[^\u0600-\u06FFa-z0-9\s]/gi, ' ').replace(/\s+/g, ' ').trim();
 // best destination in the contract price list for a text read from the form
 function matchPlace(txt) {
@@ -846,6 +846,7 @@ $('req').addEventListener('change', async () => {
 function bkCodes(b) { const t = String(b.project || '') + ' ' + String(b.purpose || ''), p = t.match(/\bOH[_\-][A-Z0-9_&\-]+/i), g = t.match(/\b(?:HH|AKF|AECID|UNICEF)[_\-]?\d+\b/i); return { prog: p ? normCode(p[0]).replace(/-/g, '_') : '', pcode: g ? normCode(g[0]) : '' } }
 function applyBk(b) {
   if (b) lastBk = b;
+  if (b) { if (!b.from && !$('fromPl').value) $('fromPl').value = tr('ohfPrem'); if (!b.to && !$('toPl').value) $('toPl').value = tr('ohfPrem') }
   if (b) { const k = bkCodes(b); if (k.prog) $('prog').value = k.prog; if (k.pcode) $('pcode').value = k.pcode }
   if (b) { $('req').value = b.bill || ''; if (b.date) $('date').value = b.date; $('ctype').value = String(b.ctype ?? 0); if (b.carNo) $('carNo').value = b.carNo; if (b.driver) $('driver').value = b.driver; if (b.dPhone) $('dPhone').value = b.dPhone; if (b.from) $('fromPl').value = b.from; if (b.to) $('toPl').value = b.to; if (b.t1 && !$('t1').value) $('t1').value = b.t1; if (b.t2 && !$('t2').value) $('t2').value = b.t2;
     const pl = b.place || (b.dest ? matchPlace(b.dest) : null), i = pl ? P.dest.findIndex(d => d[0] === pl.c && d[1] === pl.n) : -1; if (i >= 0) { $('mode').value = 'day'; $('destBox').hidden = false; $('afterWrap').hidden = false; $('center').value = pl.c; if (!picked.includes(i)) picked = [...picked, i]; drawVillages() } }
