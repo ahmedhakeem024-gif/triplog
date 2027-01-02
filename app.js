@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js?v=22';
+import { firebaseConfig } from './config.js?v=23';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, updatePassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { DEFAULT_PRICES } from './prices.js?v=22';
-import { DICT, CENTER_EN } from './i18n.js?v=22';
+import { DEFAULT_PRICES } from './prices.js?v=23';
+import { DICT, CENTER_EN } from './i18n.js?v=23';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -823,8 +823,11 @@ $('req').addEventListener('change', async () => {
   } catch { }
   if (b) { pickedBk = b; applyBk(b); fillPick(); $('pickNote').textContent = tr('billLinked', b.bill || n); calc() }
 });
+// project / grant codes written on the approval form (e.g. "OH_CSCB / HH26") fill the two code fields
+function bkCodes(b) { const t = String(b.project || '') + ' ' + String(b.purpose || ''), p = t.match(/\bOH[_\-][A-Z0-9_&\-]+/i), g = t.match(/\b(?:HH|AKF|AECID|UNICEF)[_\-]?\d+\b/i); return { prog: p ? normCode(p[0]).replace(/-/g, '_') : '', pcode: g ? normCode(g[0]) : '' } }
 function applyBk(b) {
   if (b) lastBk = b;
+  if (b) { const k = bkCodes(b); if (k.prog) $('prog').value = k.prog; if (k.pcode) $('pcode').value = k.pcode }
   if (b) { $('req').value = b.bill || ''; if (b.date) $('date').value = b.date; $('ctype').value = String(b.ctype ?? 0); if (b.carNo) $('carNo').value = b.carNo; if (b.driver) $('driver').value = b.driver; if (b.dPhone) $('dPhone').value = b.dPhone; if (b.from) $('fromPl').value = b.from; if (b.to) $('toPl').value = b.to; if (b.t1 && !$('t1').value) $('t1').value = b.t1; if (b.t2 && !$('t2').value) $('t2').value = b.t2;
     const pl = b.place || (b.dest ? matchPlace(b.dest) : null), i = pl ? P.dest.findIndex(d => d[0] === pl.c && d[1] === pl.n) : -1; if (i >= 0) { $('mode').value = 'day'; $('destBox').hidden = false; $('afterWrap').hidden = false; $('center').value = pl.c; if (!picked.includes(i)) picked = [...picked, i]; drawVillages() } }
 }
