@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js?v=21';
+import { firebaseConfig } from './config.js?v=22';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, updatePassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { DEFAULT_PRICES } from './prices.js?v=21';
-import { DICT, CENTER_EN } from './i18n.js?v=21';
+import { DEFAULT_PRICES } from './prices.js?v=22';
+import { DICT, CENTER_EN } from './i18n.js?v=22';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -177,6 +177,8 @@ const normCode = v => String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
 $('tripForm').addEventListener('submit', async e => {
   e.preventDefault(); const t = formTrip(); const err = s => setMsg('msg', 'err', s);
   if (!ME) return err(tr('needLogin'));
+  if (!t.prog) return err(tr('needProg'));
+  if (!t.pcode) return err(tr('needPcode'));
   if (t.mode === 'day' && !t.places.length) return err(tr('needPlace'));
   if (t.o1 && t.o2 && +t.o2 < +t.o1) return err(tr('odoErr'));
   if (t.dPhone && !/^\+?[\d\s-]{7,15}$/.test(t.dPhone)) return err(tr('dPhoneBad'));
@@ -200,7 +202,8 @@ $('tripForm').addEventListener('submit', async e => {
 
 /* ---------- receipt ---------- */
 const placesTxt = t => t.mode === 'hour' ? tr('hourPlace') : (t.places || []).map(p => p.n).join(tr('sep'));
-function receiptText(t) { return [tr('rcTitle'), tr('rcRef', t.ref), tr('rcReq', t.req), tr('rcDate', t.date, t.t1, t.t2), t.fromPl ? tr('rcFrom', t.fromPl) : '', t.toPl ? tr('rcTo', t.toPl) : '', tr('rcCar', tyName(t.ctype) + (t.carNo ? ' ' + t.carNo : '')), tr('rcDrv', t.driver), t.dPhone ? tr('rcDPh', t.dPhone) : '', tr('rcEmp', t.emp), tr('rcPl', placesTxt(t)), t.o1 && t.o2 ? tr('rcOdo', t.o1, t.o2, +t.o2 - +t.o1) : '', tr('rcCost', fmt(t.cost))].filter(Boolean).join('\n') }
+const iso = v => v ? '\u2068' + v + '\u2069' : '';
+function receiptText(t) { return [tr('rcTitle'), tr('rcRef', t.ref), tr('rcReq', t.req), tr('rcDate', t.date, t.t1, t.t2), t.fromPl ? tr('rcFrom', t.fromPl) : '', t.toPl ? tr('rcTo', t.toPl) : '', tr('rcCar', tyName(t.ctype)), t.carNo ? tr('carNo') + ': ' + iso(t.carNo) : '', t.prog ? tr('prog') + ': ' + iso(t.prog) : '', t.pcode ? tr('pcode') + ': ' + iso(t.pcode) : '', tr('rcDrv', t.driver), t.dPhone ? tr('rcDPh', t.dPhone) : '', tr('rcEmp', t.emp), tr('rcPl', placesTxt(t)), t.o1 && t.o2 ? tr('rcOdo', t.o1, t.o2, +t.o2 - +t.o1) : '', tr('rcCost', fmt(t.cost))].filter(Boolean).join('\n') }
 function showReceipt(t) { lastReceipt = t; const tx = receiptText(t); $('rRef').textContent = t.ref; $('rTxt').textContent = tx; $('rTxt').dir = LANG === 'ar' ? 'rtl' : 'ltr'; $('rWa').href = 'https://wa.me/?text=' + encodeURIComponent(tx); $('rNote').textContent = tr('rNote'); $('receipt').hidden = false; $('receipt').scrollIntoView({ block: 'nearest' }) }
 $('rCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('rTxt').textContent); $('rNote').textContent = tr('copied') } catch { $('rNote').textContent = tr('copyFail') } });
 // the trip log as a PDF: shared straight to WhatsApp (or any app) on phones, downloaded elsewhere
@@ -380,7 +383,7 @@ async function tripSheet(t, F) {
   cellText(g, tr('logSheet'), M, 110, W - 2 * M, 60, { size: 40, bold: true, align: 'center', pad: 0 });
   g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(W / 2 - 190, 180, 380, 56); cellText(g, t.ref, W / 2 - 190, 180, 380, 56, { size: 28, bold: true, align: 'center' });
   // details table
-  const rows = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('emp'), t.emp], [tr('prog'), [t.prog, t.pcode].filter(Boolean).join(' – ')], [tr('ctype'), tyName(t.ctype) + (t.carNo ? ' – ' + t.carNo : '')], [tr('driver'), t.driver], ...(t.dPhone ? [[tr('dPhone'), t.dPhone]] : []), [tr('ptStart'), [t.fromPl, t.t1].filter(Boolean).join(' – ')], [tr('ptEnd'), [t.toPl, t.t2].filter(Boolean).join(' – ')], [tr('dur'), tr('hrs', c0.hours.toFixed(1))]];
+  const rows = [[tr('fBill'), t.req], [tr('date'), t.date], [tr('emp'), t.emp], [tr('prog'), iso(t.prog) || '—'], [tr('pcode'), iso(t.pcode) || '—'], [tr('ctype'), tyName(t.ctype)], [tr('carNo'), iso(t.carNo) || '—'], [tr('driver'), t.driver], ...(t.dPhone ? [[tr('dPhone'), t.dPhone]] : []), [tr('ptStart'), [t.fromPl, t.t1].filter(Boolean).join(' – ')], [tr('ptEnd'), [t.toPl, t.t2].filter(Boolean).join(' – ')], [tr('dur'), tr('hrs', c0.hours.toFixed(1))]];
   if (t.o1 || t.o2) rows.push([tr('o1'), t.o1 || '—'], [tr('o2'), t.o2 || '—'], [tr('distance'), km(t) !== '' ? km(t) + ' ' + tr('km') : '—']);
   rows.push([tr('modeH'), tr(t.mode === 'hour' ? 'modeHour' : 'modeDay')]);
   if (t.mode !== 'hour') { rows.push([tr('thPl'), (t.places || []).map(p => p.n + ' (' + cName(p.c) + ')').join(tr('sep'))]); if ((t.places || []).length > 1) rows.push([tr('sameAreaL'), tr(t.sameArea ? 'yes' : 'no')]); if (+t.after) rows.push([tr('after'), t.after]) }
