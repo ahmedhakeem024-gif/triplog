@@ -5,8 +5,8 @@
  "display": "standalone",
  "dir": "ltr",
  "lang": "en",
- "background_color": "#e7e4df",
- "theme_color": "#141210",
+ "background_color": "#0f744c",
+ "theme_color": "#0f744c",
  "icons": [
   {
    "src": "icon-192.png",

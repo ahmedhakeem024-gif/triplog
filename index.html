@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#141210">
+<meta name="theme-color" content="#0f744c">
 <title>OHF Trip Log</title>
 <meta name="apple-mobile-web-app-title" content="OHF Trip Log">
 <meta name="application-name" content="OHF Trip Log">
@@ -11,19 +11,19 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{color-scheme:light dark;--bg:#e7e4df;--pan:#fff;--ink:#141210;--mut:#6b655d;--ln:#cfc9c0;--acc:#c8371e;--ok:#1f7a4d;--warn:#a86200;--head:#f4f2ee}
-@media(prefers-color-scheme:dark){:root{--bg:#171513;--pan:#221f1c;--ink:#eee9e2;--mut:#a39a8f;--ln:#3a352f;--ok:#5cc48f;--warn:#f0a940;--head:#1d1a17}}
+:root{color-scheme:light dark;--bg:#eef2ef;--pan:#fff;--ink:#14201a;--mut:#5d6b63;--ln:#c9d6ce;--acc:#0f744c;--ok:#0f744c;--warn:#a86200;--head:#eef5f1;--brand:#0f744c}
+@media(prefers-color-scheme:dark){:root{--bg:#121714;--pan:#1b221e;--ink:#e6eee9;--mut:#9fb0a6;--ln:#2f3b34;--acc:#2f9e6e;--ok:#5cc48f;--warn:#f0a940;--head:#18201c;--brand:#0b5a3b}}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",Tahoma,Roboto,"Noto Sans Arabic",sans-serif;overflow-x:clip}
 h1,h2{line-height:1.15;margin:0}button,input,select,textarea{font:inherit;color:inherit}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-header{background:#141210;color:#e7e4df;padding:16px 16px 0}.top{padding-bottom:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.lang{background:none;border:1px solid #6b655d;color:#e7e4df;border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer;font-weight:600;white-space:nowrap}
+header{background:var(--brand);color:#fff;padding:16px 16px 0}.top{padding-bottom:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.lang{background:none;border:1px solid rgba(255,255,255,.55);color:#fff;border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer;font-weight:600;white-space:nowrap}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}header .wrap{padding:0}
-header h1{font-size:clamp(26px,5vw,40px)}header p{margin:4px 0 0;color:#a39a8f;font-size:14px}
+header h1{font-size:clamp(26px,5vw,40px)}header p{margin:4px 0 0;color:#d3e7dc;font-size:14px}
 nav{display:flex;flex-wrap:wrap;gap:2px 0;margin-top:0}@media(max-width:600px){nav button{padding:8px 9px;font-size:15px}}
 nav button{flex:0 0 auto;background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;min-height:44px;color:inherit;cursor:pointer;white-space:nowrap;font-weight:600;opacity:.7}
-nav button[aria-selected=true]{border-color:var(--acc);opacity:1}
+nav button[aria-selected=true]{border-color:#fff;opacity:1}
 main{padding:18px 0 60px}section[hidden]{display:none}
 .grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
@@ -289,6 +289,6 @@ th{font-size:13px;color:var(--mut);background:var(--head)}td.n{white-space:nowra
 <div class="row" style="margin-top:10px"><button class="btn" id="cmpOk" type="button" data-tx="cmpOk"></button><button class="btn alt" id="cmpBad" type="button" data-tx="cmpBad"></button></div></div>
 <p class="msg" id="cmpMsg"></p></div></div></div></div>
 <div id="sigView" hidden><p id="sigCap"></p><img id="sigBig" alt=""></div>
-<script type="module" src="app.js?v=26"></script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>

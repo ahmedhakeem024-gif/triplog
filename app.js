@@ -1,9 +1,9 @@
-import { firebaseConfig } from './config.js?v=26';
+import { firebaseConfig } from './config.js?v=29';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, updatePassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { DEFAULT_PRICES } from './prices.js?v=26';
-import { DICT, CENTER_EN } from './i18n.js?v=26';
+import { DEFAULT_PRICES } from './prices.js?v=29';
+import { DICT, CENTER_EN } from './i18n.js?v=29';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,7 +72,7 @@ function showLogin(on) { $('t-login').hidden = !on; $('nav').hidden = on; if (on
 function start() {
   const canView = ROLE === 'admin' || ROLE === 'viewer';
   $('adminTab').hidden = !canView; $('usersPanel').hidden = ROLE !== 'admin'; $('pricesPanel').hidden = ROLE !== 'admin'; $('payeePanel').hidden = ROLE !== 'admin'; $('payReq').hidden = ROLE !== 'admin' && ROLE !== 'viewer';
-  const co = ROLE === 'company', noTrips = co || ROLE === 'viewer'; $('newTab').hidden = noTrips; $('mineTab').hidden = noTrips; $('bookTab').hidden = !(canView || co);
+  const co = ROLE === 'company', noTrips = co; $('newTab').hidden = noTrips; $('mineTab').hidden = noTrips; $('bookTab').hidden = !(canView || co);
   $('bkUpPanel').hidden = ROLE !== 'admin'; $('bkAdd').hidden = ROLE !== 'admin';
   $('emp').value = ME.name; $('prog').value = $('prog').value || S.prog || ''; $('pcode').value = $('pcode').value || S.code || '';
   $('who').textContent = whoLine();
@@ -338,7 +338,7 @@ async function saveXlsx(name, { title, sub, head, rows, widths, totals = [], wra
   ws.mergeCells(1, 1, 1, n); Object.assign(ws.getCell(1, 1), { value: title, font: { ...F, size: 14, bold: true }, alignment: { horizontal: 'center' } });
   ws.mergeCells(2, 1, 2, n); Object.assign(ws.getCell(2, 1), { value: sub, font: { ...F, color: { argb: 'FF6B655D' } }, alignment: { horizontal: 'center' } });
   const hr = ws.getRow(4); hr.values = head; hr.height = 30;
-  hr.eachCell(c => Object.assign(c, { font: { ...F, bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B365D' } }, alignment: { horizontal: 'center', vertical: 'middle', wrapText: true }, border: box }));
+  hr.eachCell(c => Object.assign(c, { font: { ...F, bold: true, color: { argb: 'FFFFFFFF' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F744C' } }, alignment: { horizontal: 'center', vertical: 'middle', wrapText: true }, border: box }));
   rows.forEach((r, k) => {
     const row = ws.addRow(r);
     for (let c = 1; c <= n; c++) { const cell = row.getCell(c); cell.font = F; cell.border = box; cell.alignment = { vertical: 'top', wrapText: wrap.includes(c), horizontal: typeof cell.value === 'number' ? 'center' : undefined }; if (money.includes(c) && typeof cell.value === 'number') cell.numFmt = '#,##0'; if (k % 2) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF4F2EE' } } }
@@ -390,7 +390,7 @@ function cellText(g, s, x, y, w, h, { size = 24, bold = false, color = '#141210'
   const tx = a === 'center' ? x + w / 2 : a === 'right' ? x + w - pad : x + pad; L.forEach((l, i) => g.fillText(l, tx, y0 + i * lh));
 }
 async function tripSheet(t, F) {
-  const W = 1240, H = 1754, M = 80, { c, g } = page(W, H), c0 = compute(t), ink = '#141210', navy = '#1B365D', ln = '#9a938a';
+  const W = 1240, H = 1754, M = 80, { c, g } = page(W, H), c0 = compute(t), ink = '#141210', navy = '#0F744C', ln = '#9a938a';
   // header
   g.fillStyle = navy; g.fillRect(0, 0, W, 10);
   cellText(g, 'مؤسسة أم حبيبة', W / 2, 40, W / 2 - M + 0, 50, { size: 30, bold: true, align: LANG === 'ar' ? 'start' : 'end', pad: 0 });
@@ -434,11 +434,11 @@ function statementPages(L) {
   cols[10] = Math.round(flex * 0.5); cols[12] = flex - cols[10];
   const tot = L.reduce((s, t) => s + t.calc.total, 0), per = 17, pages = [], N = Math.max(1, Math.ceil(L.length / per));
   for (let p = 0; p < N; p++) {
-    const { c, g } = page(W, H); g.fillStyle = '#1B365D'; g.fillRect(0, 0, W, 10);
+    const { c, g } = page(W, H); g.fillStyle = '#0F744C'; g.fillRect(0, 0, W, 10);
     cellText(g, tr('stmtTitle', P.supplier || '', perLabel()), M, 30, W - 2 * M, 50, { size: 30, bold: true, align: 'center', pad: 0 });
     cellText(g, tr('tripsN', L.length), M, 78, W - 2 * M, 34, { size: 20, color: '#6b655d', align: 'center', pad: 0 });
     let y = 130, x = M; const rowH = 56;
-    head.forEach((hd, i) => { const xx = RX(W, x, cols[i]); g.fillStyle = '#1B365D'; g.fillRect(xx, y, cols[i], 64); g.strokeStyle = '#fff'; g.strokeRect(xx, y, cols[i], 64); cellText(g, hd, xx, y, cols[i], 64, { size: 18, bold: true, color: '#fff', align: 'center', max: 2, pad: 6 }); x += cols[i] });
+    head.forEach((hd, i) => { const xx = RX(W, x, cols[i]); g.fillStyle = '#0F744C'; g.fillRect(xx, y, cols[i], 64); g.strokeStyle = '#fff'; g.strokeRect(xx, y, cols[i], 64); cellText(g, hd, xx, y, cols[i], 64, { size: 18, bold: true, color: '#fff', align: 'center', max: 2, pad: 6 }); x += cols[i] });
     y += 64;
     L.slice(p * per, p * per + per).forEach((t, k) => {
       const i0 = p * per + k, vals = [i0 + 1, t.ref, t.req, t.date, t.t1, t.t2, tyName(t.ctype), t.carNo, t.driver + (t.dPhone ? ' ' + t.dPhone : ''), t.emp, placesTxt(t), km(t), t.calc.why, fmt(t.calc.total)]; x = M;
@@ -789,10 +789,10 @@ $('bkDel').addEventListener('click', async () => { if (!bkCur) return; if (!bkDe
 function tablePages(title, sub, head, rows, cols) {
   const W = 1754, H = 1240, M = 50, flex = W - 2 * M - cols.reduce((s, x) => s + x, 0), C = cols.map(x => x || Math.round(flex / cols.filter(y => !y).length)), per = 14, N = Math.max(1, Math.ceil(rows.length / per)), out = [];
   for (let p = 0; p < N; p++) {
-    const { c, g } = page(W, H); g.fillStyle = '#1B365D'; g.fillRect(0, 0, W, 10);
+    const { c, g } = page(W, H); g.fillStyle = '#0F744C'; g.fillRect(0, 0, W, 10);
     cellText(g, title, M, 30, W - 2 * M, 50, { size: 30, bold: true, align: 'center', pad: 0 }); cellText(g, sub, M, 78, W - 2 * M, 34, { size: 20, color: '#6b655d', align: 'center', pad: 0 });
     let y = 130, x = M;
-    head.forEach((hd, i) => { const xx = RX(W, x, C[i]); g.fillStyle = '#1B365D'; g.fillRect(xx, y, C[i], 64); g.strokeStyle = '#fff'; g.strokeRect(xx, y, C[i], 64); cellText(g, hd, xx, y, C[i], 64, { size: 18, bold: true, color: '#fff', align: 'center', max: 2, pad: 6 }); x += C[i] }); y += 64;
+    head.forEach((hd, i) => { const xx = RX(W, x, C[i]); g.fillStyle = '#0F744C'; g.fillRect(xx, y, C[i], 64); g.strokeStyle = '#fff'; g.strokeRect(xx, y, C[i], 64); cellText(g, hd, xx, y, C[i], 64, { size: 18, bold: true, color: '#fff', align: 'center', max: 2, pad: 6 }); x += C[i] }); y += 64;
     rows.slice(p * per, p * per + per).forEach((r, k) => { x = M; if (k % 2) { g.fillStyle = '#f4f2ee'; g.fillRect(M, y, W - 2 * M, 66) } r.forEach((v, i) => { const xx = RX(W, x, C[i]); g.strokeStyle = '#b9b3aa'; g.strokeRect(xx, y, C[i], 66); cellText(g, v ?? '', xx, y, C[i], 66, { size: 17, max: 3, pad: 6, align: [0, 2, 3, 4, 5].includes(i) ? 'center' : 'start' }); x += C[i] }); y += 66 });
     cellText(g, tr('pageN', p + 1, N), M, H - 50, W - 2 * M, 30, { size: 16, color: '#6b655d', align: 'center', pad: 0 }); out.push(c)
   }
